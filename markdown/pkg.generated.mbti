@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/markdown"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn format_markdown(String, opts? : MdPrintOptions) -> String
+
+pub fn parse_markdown(String) -> MdDocument
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum MdBlock {
+  Heading(level~ : Int32, text~ : String)
+  ThematicBreak
+  CodeFence(lang~ : String, lines~ : Array[String])
+  Blockquote(Array[String])
+  UnorderedList(Array[String])
+  OrderedList(Array[(Int32, String)])
+  Paragraph(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MdDocument {
+  blocks : Array[MdBlock]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MdPrintOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  insert_final_newline : Bool
+}
+pub fn MdPrintOptions::default() -> Self
+
+// Type aliases
+
+// Traits
