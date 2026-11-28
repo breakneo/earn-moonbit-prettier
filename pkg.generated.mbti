@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn infer_language(String) -> Language?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror FormatError {
+  SyntaxError(message~ : String, line~ : Int32, column~ : Int32)
+  UnsupportedLanguage(String)
+}
+pub fn FormatError::syntax(String, Int32, Int32) -> Self
+pub fn FormatError::to_string(Self) -> String
+pub fn FormatError::unsupported(String) -> Self
+pub impl Show for FormatError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct FormatOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  semi : Bool
+  single_quote : Bool
+  trailing_comma : TrailingComma
+  bracket_spacing : Bool
+  insert_final_newline : Bool
+}
+pub fn FormatOptions::default() -> Self
+pub fn FormatOptions::normalized(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Language {
+  Json
+  Jsonc
+  Css
+  JavaScript
+  TypeScript
+  Markdown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrailingComma {
+  None
+  Es5
+  All
+}
+
+// Type aliases
+
+// Traits

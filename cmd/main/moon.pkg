@@ -1,0 +1,5 @@
+// import {
+//   "breakneo/moon_prettier" @lib,
+// }
+
+pkgtype(kind: "executable")
