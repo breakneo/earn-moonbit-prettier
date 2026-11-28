@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/css"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_css(String) -> Stylesheet raise CssParseError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CssParseError {
+  CssParseError(message~ : String, line~ : Int32, column~ : Int32)
+}
+pub fn CssParseError::to_string(Self) -> String
+pub impl Show for CssParseError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CssNode {
+  Rule(selectors~ : Array[String], body~ : Array[CssNode])
+  AtRule(name~ : String, params~ : String, body~ : Array[CssNode]?)
+  Declaration(property~ : String, value~ : String, important~ : Bool)
+  Comment(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stylesheet {
+  nodes : Array[CssNode]
+}
+
+// Type aliases
+
+// Traits
