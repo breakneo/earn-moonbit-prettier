@@ -2,11 +2,16 @@
 package "breakneo/moon_prettier/css"
 
 import {
+  "breakneo/moon_prettier/doc",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn format_css(String, opts? : CssPrintOptions) -> String raise CssParseError
+
 pub fn parse_css(String) -> Stylesheet raise CssParseError
+
+pub fn stylesheet_to_doc(Stylesheet, opts? : CssPrintOptions) -> @doc.Doc
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -24,6 +29,16 @@ pub(all) enum CssNode {
   Declaration(property~ : String, value~ : String, important~ : Bool)
   Comment(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CssPrintOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  single_quote : Bool
+  insert_final_newline : Bool
+}
+pub fn CssPrintOptions::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stylesheet {

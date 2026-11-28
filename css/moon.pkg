@@ -1,1 +1,3 @@
-// CSS3 lossless parser and Prettier-compatible formatter
+import {
+  "breakneo/moon_prettier/doc",
+}
