@@ -1,0 +1,94 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/js"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_js(String) -> Program raise JsParseError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror JsParseError {
+  JsParseError(message~ : String, line~ : Int32, column~ : Int32)
+}
+pub fn JsParseError::to_string(Self) -> String
+pub impl Show for JsParseError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Expr {
+  Ident(String)
+  NumberLit(String)
+  StringLit(raw~ : String, quote~ : Char)
+  TemplateLit(String)
+  BoolLit(Bool)
+  NullLit
+  ArrayLit(Array[Expr])
+  ObjectLit(Array[ObjectProp])
+  Unary(op~ : String, arg~ : Expr)
+  Binary(op~ : String, left~ : Expr, right~ : Expr)
+  Assign(op~ : String, left~ : Expr, right~ : Expr)
+  Ternary(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
+  Member(object~ : Expr, property~ : String, optional~ : Bool)
+  Index(object~ : Expr, index~ : Expr)
+  Call(callee~ : Expr, args~ : Array[Expr])
+  NewExpr(callee~ : Expr, args~ : Array[Expr])
+  SpreadExpr(Expr)
+  ArrowFn(is_async~ : Bool, params~ : Array[Param], return_type~ : String?, body_expr~ : Expr?, body_stmts~ : Array[Stmt]?)
+  Paren(Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InterfaceField {
+  name : String
+  optional : Bool
+  type_ann : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsComment {
+  is_line : Bool
+  raw : String
+  line : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ObjectProp {
+  KeyValue(key~ : String, value~ : Expr, shorthand~ : Bool)
+  Spread(Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Param {
+  name : String
+  type_ann : String?
+  default_val : Expr?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Program {
+  stmts : Array[Stmt]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stmt {
+  CommentStmt(JsComment)
+  ImportStmt(default_name~ : String?, namespace_name~ : String?, named~ : Array[String], source_raw~ : String, source_quote~ : Char)
+  ExportDefault(Expr)
+  ExportNamed(Stmt)
+  TypeAlias(name~ : String, value~ : String)
+  InterfaceDecl(name~ : String, fields~ : Array[InterfaceField])
+  VarDecl(kind~ : String, name~ : String, type_ann~ : String?, init~ : Expr?)
+  FuncDecl(is_async~ : Bool, name~ : String, params~ : Array[Param], return_type~ : String?, body~ : Array[Stmt])
+  IfStmt(cond~ : Expr, then_body~ : Array[Stmt], else_if~ : Stmt?, else_body~ : Array[Stmt]?)
+  WhileStmt(cond~ : Expr, body~ : Array[Stmt])
+  ReturnStmt(Expr?)
+  ThrowStmt(Expr)
+  ExprStmt(Expr)
+}
+
+// Type aliases
+
+// Traits

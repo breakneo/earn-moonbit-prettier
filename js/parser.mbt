@@ -1,0 +1,982 @@
+///|
+priv struct JsParser {
+  tokens : Array[Tok]
+  mut idx : Int32
+}
+
+///|
+fn JsParser::peek(self : JsParser) -> Tok {
+  self.tokens[self.idx]
+}
+
+///|
+fn JsParser::peek_non_comment(self : JsParser) -> Tok {
+  let mut i = self.idx
+  while i < self.tokens.length() {
+    match self.tokens[i].kind {
+      Comment(_) => i = i + 1
+      _ => return self.tokens[i]
+    }
+  }
+  self.tokens[self.tokens.length() - 1]
+}
+
+///|
+fn JsParser::skip_comments(self : JsParser) -> Unit {
+  while true {
+    match self.peek().kind {
+      Comment(_) => {
+        let _ = self.advance()
+      }
+      _ => break
+    }
+  }
+}
+
+///|
+fn JsParser::advance(self : JsParser) -> Tok {
+  let t = self.tokens[self.idx]
+  if self.idx + 1 < self.tokens.length() {
+    self.idx = self.idx + 1
+  }
+  t
+}
+
+///|
+fn JsParser::expect(
+  self : JsParser,
+  expected : TokKind,
+  label : String,
+) -> Unit raise JsParseError {
+  self.skip_comments()
+  let tok = self.peek()
+  if tok.kind != expected {
+    raise JsParseError(
+      message="Expected \{label}",
+      line=tok.line,
+      column=tok.col,
+    )
+  }
+  let _ = self.advance()
+}
+
+///|
+fn JsParser::eat_semi(self : JsParser) -> Unit {
+  self.skip_comments()
+  if self.peek().kind == Semi {
+    let _ = self.advance()
+  }
+}
+
+///|
+fn JsParser::expect_ident(self : JsParser) -> String raise JsParseError {
+  self.skip_comments()
+  let tok = self.peek()
+  match tok.kind {
+    Ident(name) => {
+      let _ = self.advance()
+      name
+    }
+    _ =>
+      raise JsParseError(
+        message="Expected identifier",
+        line=tok.line,
+        column=tok.col,
+      )
+  }
+}
+
+///|
+/// 读取 TypeScript 类型标注（平衡括号/泛型尖括号，遇到分隔符停止）
+fn JsParser::parse_type_annotation(
+  self : JsParser,
+  stop_on_eq : Bool,
+) -> String raise JsParseError {
+  self.skip_comments()
+  let sb = StringBuilder::StringBuilder()
+  let mut angle = 0
+  let mut paren = 0
+  let mut brace = 0
+  let mut bracket = 0
+  let mut prev_is_word = false
+  while true {
+    let tok = self.peek()
+    let at_top = angle == 0 && paren == 0 && brace == 0 && bracket == 0
+    match tok.kind {
+      Eof => break
+      Semi | Comma | RParen | RBrace if at_top => break
+      LBrace if at_top && sb.to_string().length() > 0 => break
+      Arrow if at_top => break
+      Op("=") if at_top && stop_on_eq => break
+      Comment(_) => {
+        let _ = self.advance()
+      }
+      Ident(w) => {
+        let _ = self.advance()
+        if prev_is_word {
+          sb.write_char(' ')
+        }
+        sb.write_string(w)
+        prev_is_word = true
+      }
+      Num(n) => {
+        let _ = self.advance()
+        sb.write_string(n)
+        prev_is_word = true
+      }
+      Str(raw, q) => {
+        let _ = self.advance()
+        sb.write_char(q)
+        sb.write_string(raw)
+        sb.write_char(q)
+        prev_is_word = false
+      }
+      Op("<") => {
+        let _ = self.advance()
+        angle = angle + 1
+        sb.write_char('<')
+        prev_is_word = false
+      }
+      Op(">") => {
+        let _ = self.advance()
+        if angle > 0 {
+          angle = angle - 1
+        }
+        sb.write_char('>')
+        prev_is_word = false
+      }
+      Op("|") => {
+        let _ = self.advance()
+        sb.write_string(" | ")
+        prev_is_word = false
+      }
+      Op("&") => {
+        let _ = self.advance()
+        sb.write_string(" & ")
+        prev_is_word = false
+      }
+      LParen => {
+        let _ = self.advance()
+        paren = paren + 1
+        sb.write_char('(')
+        prev_is_word = false
+      }
+      RParen => {
+        let _ = self.advance()
+        if paren > 0 {
+          paren = paren - 1
+        }
+        sb.write_char(')')
+        prev_is_word = false
+      }
+      LBracket => {
+        let _ = self.advance()
+        bracket = bracket + 1
+        sb.write_char('[')
+        prev_is_word = false
+      }
+      RBracket => {
+        let _ = self.advance()
+        if bracket > 0 {
+          bracket = bracket - 1
+        }
+        sb.write_char(']')
+        prev_is_word = false
+      }
+      LBrace => {
+        let _ = self.advance()
+        brace = brace + 1
+        sb.write_string("{ ")
+        prev_is_word = false
+      }
+      RBrace => {
+        let _ = self.advance()
+        if brace > 0 {
+          brace = brace - 1
+        }
+        sb.write_string(" }")
+        prev_is_word = false
+      }
+      Comma => {
+        let _ = self.advance()
+        sb.write_string(", ")
+        prev_is_word = false
+      }
+      Colon => {
+        let _ = self.advance()
+        sb.write_string(": ")
+        prev_is_word = false
+      }
+      Dot => {
+        let _ = self.advance()
+        sb.write_char('.')
+        prev_is_word = false
+      }
+      Question => {
+        let _ = self.advance()
+        sb.write_char('?')
+        prev_is_word = false
+      }
+      Arrow => {
+        let _ = self.advance()
+        sb.write_string(" => ")
+        prev_is_word = false
+      }
+      Semi => {
+        let _ = self.advance()
+        sb.write_string("; ")
+        prev_is_word = false
+      }
+      _ =>
+        raise JsParseError(
+          message="Unexpected token in TypeScript type annotation",
+          line=tok.line,
+          column=tok.col,
+        )
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
+  self.expect(LParen, "'('")
+  let params : Array[Param] = []
+  while true {
+    self.skip_comments()
+    if self.peek().kind == RParen {
+      let _ = self.advance()
+      break
+    }
+    let name = if self.peek().kind == Spread {
+      let _ = self.advance()
+      "..." + self.expect_ident()
+    } else {
+      self.expect_ident()
+    }
+    self.skip_comments()
+    let mut final_name = name
+    if self.peek().kind == Question {
+      let _ = self.advance()
+      final_name = final_name + "?"
+    }
+    let type_ann = if self.peek().kind == Colon {
+      let _ = self.advance()
+      Some(self.parse_type_annotation(true))
+    } else {
+      None
+    }
+    self.skip_comments()
+    let default_val = if self.peek().kind == Op("=") {
+      let _ = self.advance()
+      Some(self.parse_expr())
+    } else {
+      None
+    }
+    params.push({ name: final_name, type_ann, default_val, })
+    self.skip_comments()
+    if self.peek().kind == Comma {
+      let _ = self.advance()
+    } else {
+      self.expect(RParen, "')'")
+      break
+    }
+  }
+  params
+}
+
+///|
+fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
+  self.expect(LBrace, "'{'")
+  let stmts : Array[Stmt] = []
+  while true {
+    match self.peek().kind {
+      RBrace => {
+        let _ = self.advance()
+        break
+      }
+      Eof =>
+        raise JsParseError(
+          message="Unclosed '{' block",
+          line=self.peek().line,
+          column=self.peek().col,
+        )
+      _ => stmts.push(self.parse_stmt())
+    }
+  }
+  stmts
+}
+
+///|
+/// 前瞻判断当前 `(` 或 `async (` 或 `ident =>` 是否为箭头函数
+fn JsParser::is_arrow_fn_ahead(self : JsParser) -> Bool {
+  let saved = self.idx
+  let mut i = saved
+  if self.tokens[i].kind == Ident("async") {
+    i = i + 1
+  }
+  if i >= self.tokens.length() {
+    return false
+  }
+  match self.tokens[i].kind {
+    Ident(_) =>
+      if i + 1 < self.tokens.length() && self.tokens[i + 1].kind == Arrow {
+        true
+      } else {
+        false
+      }
+    LParen => {
+      let mut depth = 0
+      while i < self.tokens.length() {
+        match self.tokens[i].kind {
+          LParen => depth = depth + 1
+          RParen => {
+            depth = depth - 1
+            if depth == 0 {
+              i = i + 1
+              break
+            }
+          }
+          Eof => return false
+          _ => ()
+        }
+        i = i + 1
+      }
+      // 跳过可选返回类型 `: ReturnType`
+      if i < self.tokens.length() && self.tokens[i].kind == Colon {
+        i = i + 1
+        let mut angle = 0
+        while i < self.tokens.length() {
+          match self.tokens[i].kind {
+            Arrow if angle == 0 => return true
+            Op("<") => angle = angle + 1
+            Op(">") => if angle > 0 { angle = angle - 1 }
+            Semi | LBrace | Eof => return false
+            _ => ()
+          }
+          i = i + 1
+        }
+        false
+      } else {
+        i < self.tokens.length() && self.tokens[i].kind == Arrow
+      }
+    }
+    _ => false
+  }
+}
+
+///|
+fn JsParser::parse_arrow_fn(self : JsParser) -> Expr raise JsParseError {
+  self.skip_comments()
+  let is_async = if self.peek().kind == Ident("async") {
+    let _ = self.advance()
+    true
+  } else {
+    false
+  }
+  let params = match self.peek().kind {
+    LParen => self.parse_params()
+    Ident(name) => {
+      let _ = self.advance()
+      [{ name, type_ann: None, default_val: None, }]
+    }
+    _ =>
+      raise JsParseError(
+        message="Expected arrow function parameters",
+        line=self.peek().line,
+        column=self.peek().col,
+      )
+  }
+  let return_type = if self.peek().kind == Colon {
+    let _ = self.advance()
+    Some(self.parse_type_annotation(false))
+  } else {
+    None
+  }
+  self.expect(Arrow, "'=>'")
+  self.skip_comments()
+  if self.peek().kind == LBrace {
+    let body = self.parse_block()
+    ArrowFn(
+      is_async~,
+      params~,
+      return_type~,
+      body_expr=None,
+      body_stmts=Some(body),
+    )
+  } else {
+    let body = self.parse_expr()
+    ArrowFn(
+      is_async~,
+      params~,
+      return_type~,
+      body_expr=Some(body),
+      body_stmts=None,
+    )
+  }
+}
+
+///|
+fn JsParser::parse_args(self : JsParser) -> Array[Expr] raise JsParseError {
+  self.expect(LParen, "'('")
+  let args : Array[Expr] = []
+  while true {
+    self.skip_comments()
+    if self.peek().kind == RParen {
+      let _ = self.advance()
+      break
+    }
+    if self.peek().kind == Spread {
+      let _ = self.advance()
+      args.push(SpreadExpr(self.parse_expr()))
+    } else {
+      args.push(self.parse_expr())
+    }
+    self.skip_comments()
+    if self.peek().kind == Comma {
+      let _ = self.advance()
+    } else {
+      self.expect(RParen, "')'")
+      break
+    }
+  }
+  args
+}
+
+///|
+fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
+  self.skip_comments()
+  if self.is_arrow_fn_ahead() {
+    return self.parse_arrow_fn()
+  }
+  let tok = self.peek()
+  match tok.kind {
+    Ident("true") => {
+      let _ = self.advance()
+      BoolLit(true)
+    }
+    Ident("false") => {
+      let _ = self.advance()
+      BoolLit(false)
+    }
+    Ident("null") => {
+      let _ = self.advance()
+      NullLit
+    }
+    Ident("new") => {
+      let _ = self.advance()
+      let callee = self.parse_member_only()
+      let args = if self.peek().kind == LParen { self.parse_args() } else { [] }
+      NewExpr(callee~, args~)
+    }
+    Ident(name) => {
+      let _ = self.advance()
+      Ident(name)
+    }
+    Num(raw) => {
+      let _ = self.advance()
+      NumberLit(raw)
+    }
+    Str(raw, q) => {
+      let _ = self.advance()
+      StringLit(raw~, quote=q)
+    }
+    Template(raw) => {
+      let _ = self.advance()
+      TemplateLit(raw)
+    }
+    LParen => {
+      let _ = self.advance()
+      let inner = self.parse_expr()
+      self.expect(RParen, "')'")
+      Paren(inner)
+    }
+    LBracket => {
+      let _ = self.advance()
+      let items : Array[Expr] = []
+      while true {
+        self.skip_comments()
+        if self.peek().kind == RBracket {
+          let _ = self.advance()
+          break
+        }
+        if self.peek().kind == Spread {
+          let _ = self.advance()
+          items.push(SpreadExpr(self.parse_expr()))
+        } else {
+          items.push(self.parse_expr())
+        }
+        self.skip_comments()
+        if self.peek().kind == Comma {
+          let _ = self.advance()
+        } else {
+          self.expect(RBracket, "']'")
+          break
+        }
+      }
+      ArrayLit(items)
+    }
+    LBrace => {
+      let _ = self.advance()
+      let props : Array[ObjectProp] = []
+      while true {
+        self.skip_comments()
+        if self.peek().kind == RBrace {
+          let _ = self.advance()
+          break
+        }
+        if self.peek().kind == Spread {
+          let _ = self.advance()
+          props.push(Spread(self.parse_expr()))
+        } else {
+          let ktok = self.peek()
+          let (key_str, is_ident) = match ktok.kind {
+            Ident(id) => {
+              let _ = self.advance()
+              (id, true)
+            }
+            Str(raw, q) => {
+              let _ = self.advance()
+              (q.to_string() + raw + q.to_string(), false)
+            }
+            Num(n) => {
+              let _ = self.advance()
+              (n, false)
+            }
+            _ =>
+              raise JsParseError(
+                message="Expected object property key",
+                line=ktok.line,
+                column=ktok.col,
+              )
+          }
+          self.skip_comments()
+          if self.peek().kind == Colon {
+            let _ = self.advance()
+            let val = self.parse_expr()
+            props.push(KeyValue(key=key_str, value=val, shorthand=false))
+          } else if is_ident {
+            props.push(
+              KeyValue(key=key_str, value=Ident(key_str), shorthand=true),
+            )
+          } else {
+            raise JsParseError(
+              message="Expected ':' after object key",
+              line=self.peek().line,
+              column=self.peek().col,
+            )
+          }
+        }
+        self.skip_comments()
+        if self.peek().kind == Comma {
+          let _ = self.advance()
+        } else {
+          self.expect(RBrace, "'}'")
+          break
+        }
+      }
+      ObjectLit(props)
+    }
+    _ =>
+      raise JsParseError(
+        message="Unexpected token in expression",
+        line=tok.line,
+        column=tok.col,
+      )
+  }
+}
+
+///|
+fn JsParser::parse_member_only(self : JsParser) -> Expr raise JsParseError {
+  let mut expr = self.parse_primary()
+  while true {
+    match self.peek().kind {
+      Dot => {
+        let _ = self.advance()
+        let prop = self.expect_ident()
+        expr = Member(object=expr, property=prop, optional=false)
+      }
+      OptChain => {
+        let _ = self.advance()
+        let prop = self.expect_ident()
+        expr = Member(object=expr, property=prop, optional=true)
+      }
+      _ => break
+    }
+  }
+  expr
+}
+
+///|
+fn JsParser::parse_postfix(self : JsParser) -> Expr raise JsParseError {
+  let mut expr = self.parse_primary()
+  while true {
+    match self.peek().kind {
+      Dot => {
+        let _ = self.advance()
+        let prop = self.expect_ident()
+        expr = Member(object=expr, property=prop, optional=false)
+      }
+      OptChain => {
+        let _ = self.advance()
+        let prop = self.expect_ident()
+        expr = Member(object=expr, property=prop, optional=true)
+      }
+      LBracket => {
+        let _ = self.advance()
+        let index = self.parse_expr()
+        self.expect(RBracket, "']'")
+        expr = Index(object=expr, index~)
+      }
+      LParen => {
+        let args = self.parse_args()
+        expr = Call(callee=expr, args~)
+      }
+      _ => break
+    }
+  }
+  expr
+}
+
+///|
+fn JsParser::parse_unary(self : JsParser) -> Expr raise JsParseError {
+  self.skip_comments()
+  match self.peek().kind {
+    Op("!") | Op("-") | Op("+") => {
+      let op = match self.advance().kind {
+        Op(s) => s
+        _ => "!"
+      }
+      Unary(op~, arg=self.parse_unary())
+    }
+    Ident("typeof") | Ident("await") => {
+      let op = match self.advance().kind {
+        Ident(s) => s
+        _ => "typeof"
+      }
+      Unary(op~, arg=self.parse_unary())
+    }
+    _ => self.parse_postfix()
+  }
+}
+
+///|
+fn binary_prec(op : String) -> Int32 {
+  match op {
+    "??" => 2
+    "||" => 3
+    "&&" => 4
+    "==" | "!=" | "===" | "!==" => 5
+    "<" | "<=" | ">" | ">=" => 6
+    "+" | "-" => 7
+    "*" | "/" | "%" => 8
+    _ => 0
+  }
+}
+
+///|
+fn JsParser::parse_binary(
+  self : JsParser,
+  min_prec : Int32,
+) -> Expr raise JsParseError {
+  let mut left = self.parse_unary()
+  while true {
+    match self.peek().kind {
+      Op(op) => {
+        let prec = binary_prec(op)
+        if prec < min_prec || prec == 0 {
+          break
+        }
+        let _ = self.advance()
+        let right = self.parse_binary(prec + 1)
+        left = Binary(op~, left~, right~)
+      }
+      _ => break
+    }
+  }
+  left
+}
+
+///|
+fn JsParser::parse_expr(self : JsParser) -> Expr raise JsParseError {
+  let cond = self.parse_binary(1)
+  match self.peek().kind {
+    Question => {
+      let _ = self.advance()
+      let then_expr = self.parse_expr()
+      self.expect(Colon, "':' in ternary expression")
+      let else_expr = self.parse_expr()
+      Ternary(cond~, then_expr~, else_expr~)
+    }
+    Op("=") | Op("+=") | Op("-=") | Op("*=") | Op("/=") => {
+      let op = match self.advance().kind {
+        Op(s) => s
+        _ => "="
+      }
+      let right = self.parse_expr()
+      Assign(op~, left=cond, right~)
+    }
+    _ => cond
+  }
+}
+
+///|
+fn JsParser::parse_import(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'import'
+  let mut default_name : String? = None
+  let mut namespace_name : String? = None
+  let named : Array[String] = []
+  self.skip_comments()
+  match self.peek().kind {
+    Ident(name) => {
+      let _ = self.advance()
+      default_name = Some(name)
+      self.skip_comments()
+      if self.peek().kind == Comma {
+        let _ = self.advance()
+      }
+    }
+    _ => ()
+  }
+  self.skip_comments()
+  if self.peek().kind == Op("*") {
+    let _ = self.advance()
+    let _ = self.expect_ident() // 'as'
+    namespace_name = Some(self.expect_ident())
+  } else if self.peek().kind == LBrace {
+    let _ = self.advance()
+    while true {
+      self.skip_comments()
+      if self.peek().kind == RBrace {
+        let _ = self.advance()
+        break
+      }
+      let first = self.expect_ident()
+      self.skip_comments()
+      if self.peek().kind == Ident("as") {
+        let _ = self.advance()
+        let alias_name = self.expect_ident()
+        named.push("\{first} as \{alias_name}")
+      } else {
+        named.push(first)
+      }
+      self.skip_comments()
+      if self.peek().kind == Comma {
+        let _ = self.advance()
+      } else {
+        self.expect(RBrace, "'}'")
+        break
+      }
+    }
+  }
+  self.skip_comments()
+  if self.peek().kind == Ident("from") {
+    let _ = self.advance()
+  }
+  self.skip_comments()
+  let src_tok = self.peek()
+  let (source_raw, source_quote) = match src_tok.kind {
+    Str(raw, q) => {
+      let _ = self.advance()
+      (raw, q)
+    }
+    _ =>
+      raise JsParseError(
+        message="Expected module specifier string",
+        line=src_tok.line,
+        column=src_tok.col,
+      )
+  }
+  self.eat_semi()
+  ImportStmt(default_name~, namespace_name~, named~, source_raw~, source_quote~)
+}
+
+///|
+fn JsParser::parse_interface(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'interface'
+  let name = self.expect_ident()
+  self.expect(LBrace, "'{'")
+  let fields : Array[InterfaceField] = []
+  while true {
+    self.skip_comments()
+    if self.peek().kind == RBrace {
+      let _ = self.advance()
+      break
+    }
+    let fname = self.expect_ident()
+    let optional = if self.peek().kind == Question {
+      let _ = self.advance()
+      true
+    } else {
+      false
+    }
+    self.expect(Colon, "':'")
+    let type_ann = self.parse_type_annotation(false)
+    if self.peek().kind == Semi || self.peek().kind == Comma {
+      let _ = self.advance()
+    }
+    fields.push({ name: fname, optional, type_ann, })
+  }
+  InterfaceDecl(name~, fields~)
+}
+
+///|
+fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
+  match self.peek().kind {
+    Comment(c) => {
+      let _ = self.advance()
+      CommentStmt(c)
+    }
+    Ident("import") => self.parse_import()
+    Ident("export") => {
+      let _ = self.advance()
+      self.skip_comments()
+      if self.peek().kind == Ident("default") {
+        let _ = self.advance()
+        let expr = self.parse_expr()
+        self.eat_semi()
+        ExportDefault(expr)
+      } else {
+        ExportNamed(self.parse_stmt())
+      }
+    }
+    Ident("type") => {
+      let _ = self.advance()
+      let name = self.expect_ident()
+      self.expect(Op("="), "'='")
+      let value = self.parse_type_annotation(false)
+      self.eat_semi()
+      TypeAlias(name~, value~)
+    }
+    Ident("interface") => self.parse_interface()
+    Ident("const") | Ident("let") | Ident("var") => {
+      let kind = match self.advance().kind {
+        Ident(k) => k
+        _ => "const"
+      }
+      let name = self.expect_ident()
+      let type_ann = if self.peek().kind == Colon {
+        let _ = self.advance()
+        Some(self.parse_type_annotation(true))
+      } else {
+        None
+      }
+      let init = if self.peek().kind == Op("=") {
+        let _ = self.advance()
+        Some(self.parse_expr())
+      } else {
+        None
+      }
+      self.eat_semi()
+      VarDecl(kind~, name~, type_ann~, init~)
+    }
+    Ident("async") if self.peek_non_comment().kind == Ident("async") &&
+      self.idx + 1 < self.tokens.length() &&
+      self.tokens[self.idx + 1].kind == Ident("function") => {
+      let _ = self.advance()
+      let _ = self.advance()
+      let name = self.expect_ident()
+      let params = self.parse_params()
+      let return_type = if self.peek().kind == Colon {
+        let _ = self.advance()
+        Some(self.parse_type_annotation(false))
+      } else {
+        None
+      }
+      let body = self.parse_block()
+      FuncDecl(is_async=true, name~, params~, return_type~, body~)
+    }
+    Ident("function") => {
+      let _ = self.advance()
+      let name = self.expect_ident()
+      let params = self.parse_params()
+      let return_type = if self.peek().kind == Colon {
+        let _ = self.advance()
+        Some(self.parse_type_annotation(false))
+      } else {
+        None
+      }
+      let body = self.parse_block()
+      FuncDecl(is_async=false, name~, params~, return_type~, body~)
+    }
+    Ident("if") => {
+      let _ = self.advance()
+      self.expect(LParen, "'('")
+      let cond = self.parse_expr()
+      self.expect(RParen, "')'")
+      let then_body = self.parse_block()
+      self.skip_comments()
+      if self.peek().kind == Ident("else") {
+        let _ = self.advance()
+        self.skip_comments()
+        if self.peek().kind == Ident("if") {
+          IfStmt(
+            cond~,
+            then_body~,
+            else_if=Some(self.parse_stmt()),
+            else_body=None,
+          )
+        } else {
+          IfStmt(
+            cond~,
+            then_body~,
+            else_if=None,
+            else_body=Some(self.parse_block()),
+          )
+        }
+      } else {
+        IfStmt(cond~, then_body~, else_if=None, else_body=None)
+      }
+    }
+    Ident("while") => {
+      let _ = self.advance()
+      self.expect(LParen, "'('")
+      let cond = self.parse_expr()
+      self.expect(RParen, "')'")
+      let body = self.parse_block()
+      WhileStmt(cond~, body~)
+    }
+    Ident("return") => {
+      let _ = self.advance()
+      match self.peek().kind {
+        Semi | RBrace | Eof => {
+          self.eat_semi()
+          ReturnStmt(None)
+        }
+        _ => {
+          let e = self.parse_expr()
+          self.eat_semi()
+          ReturnStmt(Some(e))
+        }
+      }
+    }
+    Ident("throw") => {
+      let _ = self.advance()
+      let e = self.parse_expr()
+      self.eat_semi()
+      ThrowStmt(e)
+    }
+    _ => {
+      let e = self.parse_expr()
+      self.eat_semi()
+      ExprStmt(e)
+    }
+  }
+}
+
+///|
+/// 解析 JS / TS 源码为 Program AST
+pub fn parse_js(source : String) -> Program raise JsParseError {
+  let lexer = JsLexer::new(source)
+  let tokens = lexer.tokenize()
+  let parser : JsParser = { tokens, idx: 0, }
+  let stmts : Array[Stmt] = []
+  while parser.peek().kind != Eof {
+    if parser.peek().kind == Semi {
+      let _ = parser.advance()
+      continue
+    }
+    stmts.push(parser.parse_stmt())
+  }
+  { stmts, }
+}
