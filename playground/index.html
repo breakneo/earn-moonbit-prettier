@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>moon_prettier Playground — 纯 MoonBit Prettier 兼容格式化引擎</title>
+    <style>
+      :root {
+        --bg: #0f1117;
+        --panel: #161a23;
+        --border: #2a3142;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #7c6df2;
+        --ok: #3fb950;
+        --err: #f85149;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--panel);
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .badge {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(124, 109, 242, 0.2);
+        color: #c5baff;
+        border: 1px solid rgba(124, 109, 242, 0.4);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        font-size: 13px;
+      }
+      select, input[type="number"] {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-size: 13px;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--muted);
+      }
+      main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1px;
+        background: var(--border);
+      }
+      .pane {
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        min-height: 75vh;
+      }
+      .pane-head {
+        padding: 8px 14px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      textarea, pre {
+        flex: 1;
+        margin: 0;
+        padding: 16px;
+        background: transparent;
+        color: var(--text);
+        border: none;
+        outline: none;
+        resize: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13.5px;
+        line-height: 1.55;
+        overflow: auto;
+        white-space: pre;
+      }
+      .status-ok { color: var(--ok); }
+      .status-err { color: var(--err); }
+      @media (max-width: 820px) {
+        main { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span>moon_prettier Playground</span>
+        <span class="badge">Pure MoonBit · 71.9 KB WASM-GC</span>
+      </div>
+      <div class="controls">
+        <label>
+          语言
+          <select id="parser">
+            <option value="ts">TypeScript</option>
+            <option value="js">JavaScript</option>
+            <option value="json">JSON</option>
+            <option value="jsonc">JSONC</option>
+            <option value="css">CSS</option>
+            <option value="markdown">Markdown</option>
+          </select>
+        </label>
+        <label>
+          printWidth
+          <input id="printWidth" type="number" value="80" min="20" max="160" style="width: 64px" />
+        </label>
+        <label>
+          tabWidth
+          <input id="tabWidth" type="number" value="2" min="1" max="8" style="width: 52px" />
+        </label>
+        <label><input id="singleQuote" type="checkbox" /> singleQuote</label>
+        <label><input id="semi" type="checkbox" checked /> semi</label>
+      </div>
+    </header>
+    <main>
+      <section class="pane">
+        <div class="pane-head">
+          <span>输入源码</span>
+          <span id="inLen">0 chars</span>
+        </div>
+        <textarea id="input" spellcheck="false"></textarea>
+      </section>
+      <section class="pane">
+        <div class="pane-head">
+          <span>moon_prettier 实时输出</span>
+          <span id="status" class="status-ok">Ready</span>
+        </div>
+        <pre id="output"></pre>
+      </section>
+    </main>
+
+    <script type="module">
+      import { format_code } from "../_build/js/release/build/wasm/wasm.js";
+
+      const SAMPLES = {
+        ts: `import {alpha,beta} from 'pkg';\nexport interface User{id:number;name?:string;}\nexport async function greet(user:User,verbose:boolean=false):Promise<string>{const label=verbose?"verbose":'short';return await formatLabel(user?.name??"anon",label);}`,
+        js: `const cfg={host:"localhost",port:8080,protocol:"https",timeoutMs:30000,retries:3};\nexport function run(items){return items.map((x)=>({id:x,ok:x>0?true:false}));}`,
+        json: `{"name":"moon_prettier","version":"0.1.0","targets":["wasm-gc","js","native"],"metrics":{"wasmKB":71.9,"matchRate":"100%"}}`,
+        jsonc: `// tsconfig example\n{\n  // MoonBit-generated output\n  "strict": true, // keep strict\n  "include": ["src", "tests",],\n}`,
+        css: `@import 'reset.css';\n.card>h1,.card>h2{COLOR:#222;margin:0   auto !important;--brand-Color:#0070f3}\n@media (min-width: 768px){.card{padding:24px;}}`,
+        markdown: `#   moon_prettier   ###\n\n\n* alpha\n* beta\n\n~~~ts\nconst ok = true;\n~~~\n\n***\n\n> Built in pure MoonBit.`,
+      };
+
+      const elParser = document.getElementById("parser");
+      const elWidth = document.getElementById("printWidth");
+      const elTab = document.getElementById("tabWidth");
+      const elQuote = document.getElementById("singleQuote");
+      const elSemi = document.getElementById("semi");
+      const elInput = document.getElementById("input");
+      const elOutput = document.getElementById("output");
+      const elStatus = document.getElementById("status");
+      const elInLen = document.getElementById("inLen");
+
+      function runFormat() {
+        const src = elInput.value;
+        elInLen.textContent = `${src.length} chars`;
+        const t0 = performance.now();
+        const res = format_code(
+          src,
+          elParser.value,
+          Number(elWidth.value) || 80,
+          Number(elTab.value) || 2,
+          elQuote.checked,
+          elSemi.checked
+        );
+        const dt = (performance.now() - t0).toFixed(2);
+        if (res.startsWith("OK:")) {
+          elOutput.textContent = res.slice(3);
+          elStatus.className = "status-ok";
+          elStatus.textContent = `OK · ${dt} ms`;
+        } else {
+          elOutput.textContent = res.slice(4);
+          elStatus.className = "status-err";
+          elStatus.textContent = `SyntaxError · ${dt} ms`;
+        }
+      }
+
+      elParser.addEventListener("change", () => {
+        elInput.value = SAMPLES[elParser.value] || "";
+        runFormat();
+      });
+      [elInput, elWidth, elTab, elQuote, elSemi].forEach((el) =>
+        el.addEventListener("input", runFormat)
+      );
+
+      elInput.value = SAMPLES.ts;
+      runFormat();
+    </script>
+  </body>
+</html>
