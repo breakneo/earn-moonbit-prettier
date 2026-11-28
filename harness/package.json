@@ -1,0 +1,12 @@
+{
+  "name": "moon-prettier-harness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "diff": "node diff_test.mjs",
+    "bench": "node benchmark.mjs"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}
