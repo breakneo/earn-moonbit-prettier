@@ -2,11 +2,16 @@
 package "breakneo/moon_prettier/js"
 
 import {
+  "breakneo/moon_prettier/doc",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn format_js(String, opts? : JsPrintOptions) -> String raise JsParseError
+
 pub fn parse_js(String) -> Program raise JsParseError
+
+pub fn program_to_doc(Program, opts? : JsPrintOptions) -> @doc.Doc
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -52,6 +57,26 @@ pub(all) struct JsComment {
   is_line : Bool
   raw : String
   line : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsPrintOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  semi : Bool
+  single_quote : Bool
+  trailing_comma : JsTrailingComma
+  bracket_spacing : Bool
+  insert_final_newline : Bool
+}
+pub fn JsPrintOptions::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JsTrailingComma {
+  None
+  Es5
+  All
 }
 
 #derive(Eq, @debug.Debug)
