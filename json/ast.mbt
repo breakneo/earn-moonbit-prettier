@@ -44,7 +44,11 @@ pub(all) enum JsonNode {
   Number(String)
   StringLit(String)
   Array(items~ : Array[ArrayItem], dangling_comments~ : Array[Comment])
-  Object(members~ : Array[Member], dangling_comments~ : Array[Comment])
+  Object(
+    members~ : Array[Member],
+    dangling_comments~ : Array[Comment],
+    multiline~ : Bool,
+  )
 }
 
 ///|

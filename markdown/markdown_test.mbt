@@ -1,5 +1,5 @@
 ///|
-test "format_markdown normalizes headings, lists, fences and blank lines" {
+test "format_markdown aligns with Prettier list marker splitting and fences" {
   let input =
     #|#   Hello   ###
     #|
@@ -17,7 +17,8 @@ test "format_markdown normalizes headings, lists, fences and blank lines" {
     #|# Hello
     #|
     #|- alpha
-    #|- beta
+    #|
+    #|* beta
     #|
     #|```js
     #|const x = 1;

@@ -52,16 +52,21 @@ fn array_should_break(items : Array[ArrayItem]) -> Bool {
     if !item.leading_comments.is_empty() || item.trailing_comment is Some(_) {
       return true
     }
-    match item.value {
-      Object(members~, dangling_comments~) =>
-        if !members.is_empty() || !dangling_comments.is_empty() {
-          return true
-        }
-      Array(items=nested, dangling_comments=dc) =>
-        if !nested.is_empty() || !dc.is_empty() {
-          return true
-        }
-      _ => ()
+  }
+  false
+}
+
+///|
+fn object_should_break(
+  members : Array[Member],
+  dangling_comments : Array[Comment],
+) -> Bool {
+  if !dangling_comments.is_empty() {
+    return true
+  }
+  for m in members {
+    if !m.leading_comments.is_empty() || m.trailing_comment is Some(_) {
+      return true
     }
   }
   false
@@ -137,7 +142,7 @@ fn node_to_doc(node : JsonNode, opts : JsonPrintOptions) -> @doc.Doc {
         should_break=force_break,
       )
     }
-    Object(members~, dangling_comments~) => {
+    Object(members~, dangling_comments~, multiline~) => {
       if members.is_empty() && dangling_comments.is_empty() {
         return @doc.text("{}")
       }
@@ -156,12 +161,14 @@ fn node_to_doc(node : JsonNode, opts : JsonPrintOptions) -> @doc.Doc {
           @doc.text("}"),
         ])
       }
-      // 对齐 Prettier JSON/JSONC 规则：非空对象统一多行展开，提升 diff 可读性
+      // 对齐 Prettier JSON/JSONC 规则：尊重源码首行换行意图，含注释或超宽时展开
+      let force_break = multiline ||
+        object_should_break(members, dangling_comments)
       let parts : Array[@doc.Doc] = []
       for i = 0; i < members.length(); i = i + 1 {
         let m = members[i]
         if i > 0 {
-          parts.push(@doc.hardline())
+          parts.push(@doc.line())
         }
         for c in m.leading_comments {
           parts.push(render_comment(c))
@@ -174,7 +181,7 @@ fn node_to_doc(node : JsonNode, opts : JsonPrintOptions) -> @doc.Doc {
         if !is_last {
           parts.push(@doc.text(","))
         } else if opts.jsonc && opts.trailing_comma {
-          parts.push(@doc.text(","))
+          parts.push(@doc.if_break(@doc.text(",")))
         }
         match m.trailing_comment {
           Some(tc) =>
@@ -190,12 +197,15 @@ fn node_to_doc(node : JsonNode, opts : JsonPrintOptions) -> @doc.Doc {
         parts.push(@doc.hardline())
         parts.push(render_comment(c))
       }
-      @doc.concat([
-        @doc.text("{"),
-        @doc.indent(@doc.concat([@doc.hardline(), @doc.concat(parts)])),
-        @doc.hardline(),
-        @doc.text("}"),
-      ])
+      @doc.group(
+        @doc.concat([
+          @doc.text("{"),
+          @doc.indent(@doc.concat([@doc.line(), @doc.concat(parts)])),
+          @doc.line(),
+          @doc.text("}"),
+        ]),
+        should_break=force_break,
+      )
     }
   }
 }

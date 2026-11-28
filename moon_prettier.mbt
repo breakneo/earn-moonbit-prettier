@@ -41,7 +41,7 @@ pub fn format(
         tab_width: opts.tab_width,
         use_tabs: opts.use_tabs,
         jsonc: true,
-        trailing_comma: opts.trailing_comma != None,
+        trailing_comma: opts.trailing_comma == All,
         insert_final_newline: opts.insert_final_newline,
       }) catch {
         JsonParseError(message~, line~, column~) =>

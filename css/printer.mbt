@@ -281,8 +281,10 @@ fn css_node_to_doc(node : CssNode, opts : CssPrintOptions) -> @doc.Doc {
       for s in selectors {
         sel_docs.push(@doc.text(format_selector(s, opts.single_quote)))
       }
-      let header = @doc.group(
-        @doc.join(@doc.concat([@doc.text(","), @doc.line()]), sel_docs),
+      // 对齐 Prettier CSS 规范：多个选择器时每个选择器独立占行
+      let header = @doc.join(
+        @doc.concat([@doc.text(","), @doc.hardline()]),
+        sel_docs,
       )
       @doc.concat([header, @doc.text(" "), render_block(body, opts)])
     }
@@ -315,7 +317,7 @@ pub fn stylesheet_to_doc(
       parts.push(@doc.hardline())
       match (sheet.nodes[i - 1], sheet.nodes[i]) {
         (Comment(_), _) => ()
-        (AtRule(body=None, ..), AtRule(body=None, ..)) => ()
+        (AtRule(body=None, ..), _) => ()
         _ => parts.push(@doc.hardline())
       }
     }

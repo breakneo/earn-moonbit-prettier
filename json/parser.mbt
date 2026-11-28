@@ -594,9 +594,10 @@ fn Parser::parse_array(self : Parser) -> (JsonNode, Int32) raise JsonParseError 
 fn Parser::parse_object(
   self : Parser,
 ) -> (JsonNode, Int32) raise JsonParseError {
-  let _ = self.advance() // '{'
+  let open_tok = self.advance() // '{'
   let members : Array[Member] = []
   let mut dangling : Array[Comment] = []
+  let mut multiline = false
   while true {
     let leading = self.collect_comments()
     if self.peek().kind == RBrace {
@@ -608,9 +609,15 @@ fn Parser::parse_object(
           dangling.push(c)
         }
       }
-      return (Object(members~, dangling_comments=dangling), close_tok.end_line)
+      return (
+        Object(members~, dangling_comments=dangling, multiline~),
+        close_tok.end_line,
+      )
     }
     let key_tok = self.peek()
+    if members.is_empty() && key_tok.line > open_tok.end_line {
+      multiline = true
+    }
     let key_raw = match key_tok.kind {
       Str(raw) => {
         let _ = self.advance()
@@ -665,7 +672,7 @@ fn Parser::parse_object(
           dangling.push(c)
         }
         return (
-          Object(members~, dangling_comments=dangling),
+          Object(members~, dangling_comments=dangling, multiline~),
           close_tok.end_line,
         )
       }
@@ -681,7 +688,10 @@ fn Parser::parse_object(
       for c in before_comma {
         dangling.push(c)
       }
-      return (Object(members~, dangling_comments=dangling), close_tok.end_line)
+      return (
+        Object(members~, dangling_comments=dangling, multiline~),
+        close_tok.end_line,
+      )
     } else {
       let t = self.peek()
       raise JsonParseError(
@@ -691,7 +701,7 @@ fn Parser::parse_object(
       )
     }
   }
-  (Object(members~, dangling_comments=dangling), 1)
+  (Object(members~, dangling_comments=dangling, multiline~), 1)
 }
 
 ///|

@@ -48,7 +48,7 @@ test "unified format facade handles all supported languages and check()" {
   let json_out = @moon_prettier.format_by_name(
     "{\"a\":1,\"b\":[1,2]}", "a.json",
   )
-  assert_eq(json_out, "{\n  \"a\": 1,\n  \"b\": [1, 2]\n}\n")
+  assert_eq(json_out, "{ \"a\": 1, \"b\": [1, 2] }\n")
   assert_true(@moon_prettier.check(json_out, Json))
   assert_eq(@moon_prettier.check("{\"a\":1}", Json), false)
 

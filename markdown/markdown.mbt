@@ -177,12 +177,12 @@ fn is_fence_close(trimmed : String, marker : Char, min_len : Int32) -> Bool {
 }
 
 ///|
-fn parse_unordered_item(trimmed : String) -> String? {
+fn parse_unordered_item(trimmed : String) -> (Char, String)? {
   let chars = trimmed.iter().collect()
   if chars.length() >= 2 &&
     (chars[0] == '-' || chars[0] == '*' || chars[0] == '+') &&
     (chars[1] == ' ' || chars[1] == '\t') {
-    Some(trim_spaces(String::from_array(chars[2:])))
+    Some((chars[0], trim_spaces(String::from_array(chars[2:]))))
   } else {
     None
   }
@@ -269,15 +269,15 @@ pub fn parse_markdown(source : String) -> MdDocument {
       continue
     }
     match parse_unordered_item(trimmed) {
-      Some(_) => {
+      Some((first_marker, _)) => {
         let items : Array[String] = []
         while i < lines.length() {
           match parse_unordered_item(trim_spaces(lines[i])) {
-            Some(item) => {
+            Some((m, item)) if m == first_marker => {
               items.push(item)
               i = i + 1
             }
-            None => break
+            _ => break
           }
         }
         blocks.push(UnorderedList(items))
@@ -326,7 +326,7 @@ pub fn parse_markdown(source : String) -> MdDocument {
 }
 
 ///|
-fn block_to_doc(block : MdBlock) -> @doc.Doc {
+fn block_to_doc(block : MdBlock, alt_bullet : Bool) -> @doc.Doc {
   match block {
     Heading(level~, text~) => @doc.text(String::make(level, '#') + " " + text)
     ThematicBreak => @doc.text("---")
@@ -355,12 +355,13 @@ fn block_to_doc(block : MdBlock) -> @doc.Doc {
       @doc.concat(parts)
     }
     UnorderedList(items) => {
+      let bullet = if alt_bullet { "* " } else { "- " }
       let parts : Array[@doc.Doc] = []
       for i = 0; i < items.length(); i = i + 1 {
         if i > 0 {
           parts.push(@doc.hardline())
         }
-        parts.push(@doc.text("- " + items[i]))
+        parts.push(@doc.text(bullet + items[i]))
       }
       @doc.concat(parts)
     }
@@ -396,12 +397,21 @@ pub fn format_markdown(
 ) -> String {
   let doc_ast = parse_markdown(source)
   let parts : Array[@doc.Doc] = []
+  let mut prev_was_ul = false
+  let mut alt = false
   for i = 0; i < doc_ast.blocks.length(); i = i + 1 {
     if i > 0 {
       parts.push(@doc.hardline())
       parts.push(@doc.hardline())
     }
-    parts.push(block_to_doc(doc_ast.blocks[i]))
+    let is_ul = doc_ast.blocks[i] is UnorderedList(_)
+    if is_ul && prev_was_ul {
+      alt = !alt
+    } else if !is_ul {
+      alt = false
+    }
+    parts.push(block_to_doc(doc_ast.blocks[i], alt))
+    prev_was_ul = is_ul
   }
   let rendered = @doc.print_doc(@doc.concat(parts), config={
     print_width: opts.print_width,

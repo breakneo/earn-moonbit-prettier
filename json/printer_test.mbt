@@ -1,7 +1,12 @@
 ///|
-test "format_json expands objects and keeps short primitive arrays inline" {
-  let input = "{\"name\":\"moon_prettier\",\"tags\":[\"wasm\",\"formatter\",\"moonbit\"],\"emptyObj\":{},\"emptyArr\":[]}"
-  let formatted = @json.format_json(input)
+test "format_json matches Prettier inline vs expanded object rules" {
+  let short_obj = "{\"a\":{\"b\":{\"c\":1}},\"d\":[1,2,3]}"
+  assert_eq(
+    @json.format_json(short_obj),
+    "{ \"a\": { \"b\": { \"c\": 1 } }, \"d\": [1, 2, 3] }\n",
+  )
+  let wide_obj = "{\"name\":\"moon_prettier\",\"tags\":[\"wasm\",\"formatter\",\"moonbit\"],\"emptyObj\":{},\"emptyArr\":[]}"
+  let formatted = @json.format_json(wide_obj)
   let expected =
     #|{
     #|  "name": "moon_prettier",
@@ -11,7 +16,6 @@ test "format_json expands objects and keeps short primitive arrays inline" {
     #|}
     #|
   assert_eq(formatted, expected)
-  // 幂等性断言
   assert_eq(@json.format_json(formatted), formatted)
 }
 
