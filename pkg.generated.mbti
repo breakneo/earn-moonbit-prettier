@@ -6,7 +6,15 @@ import {
 }
 
 // Values
+pub fn check(String, Language, options? : FormatOptions) -> Bool raise FormatError
+
+pub fn format(String, Language, options? : FormatOptions) -> String raise FormatError
+
+pub fn format_by_name(String, String, options? : FormatOptions) -> String raise FormatError
+
 pub fn infer_language(String) -> Language?
+
+pub fn version() -> String
 
 // Errors
 #derive(Eq, @debug.Debug)

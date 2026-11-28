@@ -1,1 +1,6 @@
-
+import {
+  "breakneo/moon_prettier/json",
+  "breakneo/moon_prettier/css",
+  "breakneo/moon_prettier/js",
+  "breakneo/moon_prettier/markdown",
+}

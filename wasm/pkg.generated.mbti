@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/wasm"
+
+// Values
+pub fn check_code(String, String) -> Bool
+
+pub fn format_code(String, String, Int32, Int32, Bool, Bool) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
