@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/json"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_json(String, jsonc? : Bool) -> JsonDocument raise JsonParseError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror JsonParseError {
+  JsonParseError(message~ : String, line~ : Int32, column~ : Int32)
+}
+pub fn JsonParseError::to_string(Self) -> String
+pub impl Show for JsonParseError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ArrayItem {
+  value : JsonNode
+  leading_comments : Array[Comment]
+  trailing_comment : Comment?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Comment {
+  kind : CommentKind
+  raw : String
+  start_line : Int32
+  end_line : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentKind {
+  Line
+  Block
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonDocument {
+  leading_comments : Array[Comment]
+  root : JsonNode
+  trailing_comments : Array[Comment]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JsonNode {
+  Null
+  Bool(Bool)
+  Number(String)
+  StringLit(String)
+  Array(items~ : Array[ArrayItem], dangling_comments~ : Array[Comment])
+  Object(members~ : Array[Member], dangling_comments~ : Array[Comment])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Member {
+  key_raw : String
+  value : JsonNode
+  leading_comments : Array[Comment]
+  trailing_comment : Comment?
+}
+
+// Type aliases
+
+// Traits
