@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/doc"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn break_parent() -> Doc
+
+pub fn concat(Array[Doc]) -> Doc
+
+pub fn dedent(Doc) -> Doc
+
+pub fn empty() -> Doc
+
+pub fn fill(Array[Doc]) -> Doc
+
+pub fn group(Doc, should_break? : Bool) -> Doc
+
+pub fn hardline() -> Doc
+
+pub fn if_break(Doc, flat_doc? : Doc) -> Doc
+
+pub fn indent(Doc) -> Doc
+
+pub fn join(Doc, Array[Doc]) -> Doc
+
+pub fn line() -> Doc
+
+pub fn line_suffix(Doc) -> Doc
+
+pub fn literalline() -> Doc
+
+pub fn print_doc(Doc, config? : PrintConfig) -> String
+
+pub fn softline() -> Doc
+
+pub fn text(String) -> Doc
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Doc {
+  Empty
+  Text(String)
+  Concat(Array[Doc])
+  Indent(Doc)
+  Dedent(Doc)
+  Group(Doc, should_break~ : Bool)
+  Line
+  SoftLine
+  HardLine
+  LiteralLine
+  IfBreak(break_doc~ : Doc, flat_doc~ : Doc)
+  LineSuffix(Doc)
+  Fill(Array[Doc])
+  BreakParent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrintConfig {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+}
+pub fn PrintConfig::default() -> Self
+
+// Type aliases
+
+// Traits
