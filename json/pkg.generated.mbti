@@ -2,10 +2,15 @@
 package "breakneo/moon_prettier/json"
 
 import {
+  "breakneo/moon_prettier/doc",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn document_to_doc(JsonDocument, opts? : JsonPrintOptions) -> @doc.Doc
+
+pub fn format_json(String, opts? : JsonPrintOptions) -> String raise JsonParseError
+
 pub fn parse_json(String, jsonc? : Bool) -> JsonDocument raise JsonParseError
 
 // Errors
@@ -54,6 +59,17 @@ pub(all) enum JsonNode {
   Array(items~ : Array[ArrayItem], dangling_comments~ : Array[Comment])
   Object(members~ : Array[Member], dangling_comments~ : Array[Comment])
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonPrintOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  jsonc : Bool
+  trailing_comma : Bool
+  insert_final_newline : Bool
+}
+pub fn JsonPrintOptions::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Member {
