@@ -1,5 +1,6 @@
 import * as prettier from "prettier";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +9,14 @@ const rootDir = path.resolve(__dirname, "..");
 const moonJsModule = await import(
   path.join(rootDir, "_build/js/release/build/wasm/wasm.js")
 );
+const wasmPath = path.join(rootDir, "_build/wasm-gc/release/build/wasm/wasm.wasm");
+const wasmBytes = fs.readFileSync(wasmPath);
+const { instance: wasmInstance } = await WebAssembly.instantiate(
+  wasmBytes,
+  {},
+  { builtins: ["js-string"], importedStringConstants: "_" }
+);
+const moonWasm = wasmInstance.exports;
 const nativeBin = path.join(
   rootDir,
   "_build/native/release/build/cmd/main/main.exe"
@@ -326,6 +335,7 @@ function mapPrettierParser(p) {
 let exactMatches = 0;
 let idempotentPass = 0;
 let nativeParityPass = 0;
+let wasmParityPass = 0;
 const diffs = [];
 
 for (const tc of cases) {
@@ -355,7 +365,7 @@ for (const tc of cases) {
   if (second === "OK:" + actual) {
     idempotentPass++;
   } else {
-    diffs.push({ name: `${tc.name} [IDEMPOTENCY]`, actual, second });
+    diffs.push({ name: `${tc.name} [IDEMPOTENCY]`, expected: actual, actual: second });
   }
 
   // Native CLI parity check
@@ -377,6 +387,24 @@ for (const tc of cases) {
   });
   if (proc.status === 0 && proc.stdout === actual) {
     nativeParityPass++;
+  } else {
+    diffs.push({
+      name: `${tc.name} [NATIVE_PARITY]`,
+      expected: actual,
+      actual: proc.status === 0 ? proc.stdout : `EXIT(${proc.status}): ${proc.stderr}`,
+    });
+  }
+
+  // WASM-GC parity check
+  const wasmRes = moonWasm.format_code(tc.code, tc.parser, pw, tw, sq, semi);
+  if (wasmRes === "OK:" + actual) {
+    wasmParityPass++;
+  } else {
+    diffs.push({
+      name: `${tc.name} [WASM_GC_PARITY]`,
+      expected: "OK:" + actual,
+      actual: wasmRes,
+    });
   }
 
   if (actual === expected) {
@@ -393,6 +421,7 @@ console.log(
 );
 console.log(`Idempotency pass   : ${idempotentPass}/${cases.length}`);
 console.log(`Native==JS parity  : ${nativeParityPass}/${cases.length}`);
+console.log(`WASM-GC==JS parity : ${wasmParityPass}/${cases.length}`);
 
 if (diffs.length > 0) {
   console.log(`\n--- Differences detected (${diffs.length}) ---`);

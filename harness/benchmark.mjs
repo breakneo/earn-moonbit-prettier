@@ -9,6 +9,14 @@ const rootDir = path.resolve(__dirname, "..");
 const moonJs = await import(
   path.join(rootDir, "_build/js/release/build/wasm/wasm.js")
 );
+const wasmPath = path.join(rootDir, "_build/wasm-gc/release/build/wasm/wasm.wasm");
+const wasmBytes = fs.readFileSync(wasmPath);
+const { instance: wasmInstance } = await WebAssembly.instantiate(
+  wasmBytes,
+  {},
+  { builtins: ["js-string"], importedStringConstants: "_" }
+);
+const moonWasm = wasmInstance.exports;
 
 // 构造中等规模真实样本（JSON / CSS / JS）
 const jsonItems = [];
@@ -47,6 +55,7 @@ async function benchSuite(label, parser, prettierParser, code, rounds) {
   // warmup
   await prettier.format(code, { parser: prettierParser });
   moonJs.format_code(code, parser, 80, 2, false, true);
+  moonWasm.format_code(code, parser, 80, 2, false, true);
 
   const t0 = performance.now();
   for (let i = 0; i < rounds; i++) {
@@ -59,21 +68,28 @@ async function benchSuite(label, parser, prettierParser, code, rounds) {
     const out = moonJs.format_code(code, parser, 80, 2, false, true);
     if (!out.startsWith("OK:")) throw new Error(out);
   }
-  const moonMs = performance.now() - t1;
+  const moonJsMs = performance.now() - t1;
 
-  const speedup = prettierMs / moonMs;
+  const t2 = performance.now();
+  for (let i = 0; i < rounds; i++) {
+    const out = moonWasm.format_code(code, parser, 80, 2, false, true);
+    if (!out.startsWith("OK:")) throw new Error(out);
+  }
+  const moonWasmMs = performance.now() - t2;
+
+  const jsSpeedup = prettierMs / moonJsMs;
+  const wasmSpeedup = prettierMs / moonWasmMs;
   console.log(
-    `${label.padEnd(14)} | bytes=${String(code.length).padStart(5)} | rounds=${rounds} | Prettier=${prettierMs.toFixed(1).padStart(7)}ms | moon_prettier(JS)=${moonMs.toFixed(1).padStart(6)}ms | speedup=${speedup.toFixed(2)}x`
+    `${label.padEnd(14)} | bytes=${String(code.length).padStart(5)} | rounds=${rounds} | Prettier=${prettierMs.toFixed(1).padStart(7)}ms | JS=${moonJsMs.toFixed(1).padStart(6)}ms (${jsSpeedup.toFixed(2)}x) | WASM-GC=${moonWasmMs.toFixed(1).padStart(6)}ms (${wasmSpeedup.toFixed(2)}x)`
   );
 }
 
-console.log("=== Throughput Benchmark (moon_prettier JS target vs Official Prettier 3.x) ===");
+console.log("=== Throughput Benchmark (moon_prettier JS & WASM-GC vs Official Prettier 3.x) ===");
 await benchSuite("JSON (60 obj)", "json", "json", sampleJson, 60);
 await benchSuite("CSS (50 rule)", "css", "css", sampleCss, 60);
 await benchSuite("HTML (40 div)", "html", "html", sampleHtml, 60);
 await benchSuite("JS (40 fn)", "js", "babel", sampleJs, 60);
 
-const wasmPath = path.join(rootDir, "_build/wasm-gc/release/build/wasm/wasm.wasm");
 const jsPath = path.join(rootDir, "_build/js/release/build/wasm/wasm.js");
 const nativePath = path.join(rootDir, "_build/native/release/build/cmd/main/main.exe");
 console.log("\n=== Artifact Sizes ===");
