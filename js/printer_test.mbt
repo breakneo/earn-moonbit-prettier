@@ -39,3 +39,34 @@ test "format_js respects single_quote, no-semi, and print_width wrapping" {
   assert_eq(formatted, expected)
   assert_eq(@js.format_js(formatted, opts~), formatted)
 }
+
+///|
+test "format_js handles for, for-of, switch-case, try-catch-finally and single-stmt if" {
+  let input =
+    #|function process(items){for(let i=0;i<items.length;i=i+1){if(i===0)continue;switch(items[i]){case 1:break;default:try{run(i);}catch(err){throw err;}finally{done();}}}for(const x of items){log(x);}}
+  let formatted = @js.format_js(input)
+  let expected =
+    #|function process(items) {
+    #|  for (let i = 0; i < items.length; i = i + 1) {
+    #|    if (i === 0) continue;
+    #|    switch (items[i]) {
+    #|      case 1:
+    #|        break;
+    #|      default:
+    #|        try {
+    #|          run(i);
+    #|        } catch (err) {
+    #|          throw err;
+    #|        } finally {
+    #|          done();
+    #|        }
+    #|    }
+    #|  }
+    #|  for (const x of items) {
+    #|    log(x);
+    #|  }
+    #|}
+    #|
+  assert_eq(formatted, expected)
+  assert_eq(@js.format_js(formatted), formatted)
+}

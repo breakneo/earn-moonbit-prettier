@@ -107,11 +107,23 @@ pub(all) enum Stmt {
   InterfaceDecl(name~ : String, fields~ : Array[InterfaceField])
   VarDecl(kind~ : String, name~ : String, type_ann~ : String?, init~ : Expr?)
   FuncDecl(is_async~ : Bool, name~ : String, params~ : Array[Param], return_type~ : String?, body~ : Array[Stmt])
-  IfStmt(cond~ : Expr, then_body~ : Array[Stmt], else_if~ : Stmt?, else_body~ : Array[Stmt]?)
-  WhileStmt(cond~ : Expr, body~ : Array[Stmt])
+  IfStmt(cond~ : Expr, then_body~ : Array[Stmt], then_braced~ : Bool, else_if~ : Stmt?, else_body~ : Array[Stmt]?, else_braced~ : Bool)
+  WhileStmt(cond~ : Expr, body~ : Array[Stmt], braced~ : Bool)
+  ForStmt(init~ : Stmt?, cond~ : Expr?, update~ : Expr?, body~ : Array[Stmt], braced~ : Bool)
+  ForOfInStmt(is_await~ : Bool, kind~ : String, var_name~ : String, is_of~ : Bool, iterable~ : Expr, body~ : Array[Stmt], braced~ : Bool)
+  TryStmt(try_body~ : Array[Stmt], catch_param~ : String?, catch_body~ : Array[Stmt]?, finally_body~ : Array[Stmt]?)
+  SwitchStmt(discriminant~ : Expr, cases~ : Array[SwitchCase])
+  BreakStmt
+  ContinueStmt
   ReturnStmt(Expr?)
   ThrowStmt(Expr)
   ExprStmt(Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SwitchCase {
+  test_expr : Expr?
+  body : Array[Stmt]
 }
 
 // Type aliases

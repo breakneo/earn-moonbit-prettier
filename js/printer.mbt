@@ -523,36 +523,222 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
       head.push(block_to_doc(body, opts))
       @doc.concat(head)
     }
-    IfStmt(cond~, then_body~, else_if~, else_body~) => {
+    IfStmt(cond~, then_body~, then_braced~, else_if~, else_body~, else_braced~) => {
+      let then_doc = if then_braced {
+        @doc.concat([@doc.text(" "), block_to_doc(then_body, opts)])
+      } else {
+        @doc.indent(@doc.concat([@doc.line(), stmt_to_doc(then_body[0], opts)]))
+      }
       let parts : Array[@doc.Doc] = [
         @doc.text("if ("),
         expr_to_doc(cond, opts),
-        @doc.text(") "),
-        block_to_doc(then_body, opts),
+        @doc.text(")"),
+        then_doc,
       ]
       match else_if {
         Some(ei) => {
-          parts.push(@doc.text(" else "))
+          parts.push(
+            if then_braced {
+              @doc.text(" else ")
+            } else {
+              @doc.concat([@doc.hardline(), @doc.text("else ")])
+            },
+          )
           parts.push(stmt_to_doc(ei, opts))
         }
         None =>
           match else_body {
             Some(eb) => {
-              parts.push(@doc.text(" else "))
-              parts.push(block_to_doc(eb, opts))
+              parts.push(
+                if then_braced {
+                  @doc.text(" else")
+                } else {
+                  @doc.concat([@doc.hardline(), @doc.text("else")])
+                },
+              )
+              if else_braced {
+                parts.push(@doc.text(" "))
+                parts.push(block_to_doc(eb, opts))
+              } else {
+                parts.push(
+                  @doc.indent(
+                    @doc.concat([@doc.line(), stmt_to_doc(eb[0], opts)]),
+                  ),
+                )
+              }
             }
             None => ()
           }
       }
-      @doc.concat(parts)
+      if !then_braced || (else_body is Some(_) && !else_braced) {
+        @doc.group(@doc.concat(parts))
+      } else {
+        @doc.concat(parts)
+      }
     }
-    WhileStmt(cond~, body~) =>
-      @doc.concat([
+    WhileStmt(cond~, body~, braced~) => {
+      let body_doc = if braced {
+        @doc.concat([@doc.text(" "), block_to_doc(body, opts)])
+      } else {
+        @doc.indent(@doc.concat([@doc.line(), stmt_to_doc(body[0], opts)]))
+      }
+      let d = @doc.concat([
         @doc.text("while ("),
         expr_to_doc(cond, opts),
-        @doc.text(") "),
-        block_to_doc(body, opts),
+        @doc.text(")"),
+        body_doc,
       ])
+      if braced {
+        d
+      } else {
+        @doc.group(d)
+      }
+    }
+    ForStmt(init~, cond~, update~, body~, braced~) => {
+      let init_doc = match init {
+        None => @doc.empty()
+        Some(VarDecl(kind~, name~, type_ann~, init=vinit)) => {
+          let p : Array[@doc.Doc] = [@doc.text("\{kind} \{name}")]
+          match type_ann {
+            Some(t) => p.push(@doc.text(": \{t}"))
+            None => ()
+          }
+          match vinit {
+            Some(e) => {
+              p.push(@doc.text(" = "))
+              p.push(expr_to_doc(e, opts))
+            }
+            None => ()
+          }
+          @doc.concat(p)
+        }
+        Some(ExprStmt(e)) => expr_to_doc(e, opts)
+        Some(other) => stmt_to_doc(other, opts)
+      }
+      let cond_doc = match cond {
+        None => @doc.empty()
+        Some(c) => @doc.concat([@doc.text(" "), expr_to_doc(c, opts)])
+      }
+      let upd_doc = match update {
+        None => @doc.empty()
+        Some(u) => @doc.concat([@doc.text(" "), expr_to_doc(u, opts)])
+      }
+      let body_doc = if braced {
+        @doc.concat([@doc.text(" "), block_to_doc(body, opts)])
+      } else {
+        @doc.indent(@doc.concat([@doc.line(), stmt_to_doc(body[0], opts)]))
+      }
+      let d = @doc.concat([
+        @doc.text("for ("),
+        init_doc,
+        @doc.text(";"),
+        cond_doc,
+        @doc.text(";"),
+        upd_doc,
+        @doc.text(")"),
+        body_doc,
+      ])
+      if braced {
+        d
+      } else {
+        @doc.group(d)
+      }
+    }
+    ForOfInStmt(is_await~, kind~, var_name~, is_of~, iterable~, body~, braced~) => {
+      let kw = if is_await { "for await (" } else { "for (" }
+      let decl = if kind.is_empty() { var_name } else { "\{kind} \{var_name}" }
+      let op = if is_of { " of " } else { " in " }
+      let body_doc = if braced {
+        @doc.concat([@doc.text(" "), block_to_doc(body, opts)])
+      } else {
+        @doc.indent(@doc.concat([@doc.line(), stmt_to_doc(body[0], opts)]))
+      }
+      let d = @doc.concat([
+        @doc.text(kw),
+        @doc.text(decl),
+        @doc.text(op),
+        expr_to_doc(iterable, opts),
+        @doc.text(")"),
+        body_doc,
+      ])
+      if braced {
+        d
+      } else {
+        @doc.group(d)
+      }
+    }
+    TryStmt(try_body~, catch_param~, catch_body~, finally_body~) => {
+      let parts : Array[@doc.Doc] = [
+        @doc.text("try "),
+        block_to_doc(try_body, opts),
+      ]
+      match catch_body {
+        Some(cb) => {
+          parts.push(@doc.text(" catch "))
+          match catch_param {
+            Some(cp) => parts.push(@doc.text("(\{cp}) "))
+            None => ()
+          }
+          parts.push(block_to_doc(cb, opts))
+        }
+        None => ()
+      }
+      match finally_body {
+        Some(fb) => {
+          parts.push(@doc.text(" finally "))
+          parts.push(block_to_doc(fb, opts))
+        }
+        None => ()
+      }
+      @doc.concat(parts)
+    }
+    SwitchStmt(discriminant~, cases~) => {
+      if cases.is_empty() {
+        return @doc.concat([
+          @doc.text("switch ("),
+          expr_to_doc(discriminant, opts),
+          @doc.text(") {}"),
+        ])
+      }
+      let case_docs : Array[@doc.Doc] = []
+      for i = 0; i < cases.length(); i = i + 1 {
+        let sc = cases[i]
+        if i > 0 {
+          case_docs.push(@doc.hardline())
+        }
+        let header = match sc.test_expr {
+          Some(e) =>
+            @doc.concat([
+              @doc.text("case "),
+              expr_to_doc(e, opts),
+              @doc.text(":"),
+            ])
+          None => @doc.text("default:")
+        }
+        if sc.body.is_empty() {
+          case_docs.push(header)
+        } else {
+          let body_parts : Array[@doc.Doc] = []
+          for j = 0; j < sc.body.length(); j = j + 1 {
+            body_parts.push(@doc.hardline())
+            body_parts.push(stmt_to_doc(sc.body[j], opts))
+          }
+          case_docs.push(
+            @doc.concat([header, @doc.indent(@doc.concat(body_parts))]),
+          )
+        }
+      }
+      @doc.concat([
+        @doc.text("switch ("),
+        expr_to_doc(discriminant, opts),
+        @doc.text(") {"),
+        @doc.indent(@doc.concat([@doc.hardline(), @doc.concat(case_docs)])),
+        @doc.hardline(),
+        @doc.text("}"),
+      ])
+    }
+    BreakStmt => @doc.concat([@doc.text("break"), semi_doc(opts)])
+    ContinueStmt => @doc.concat([@doc.text("continue"), semi_doc(opts)])
     ReturnStmt(expr_opt) =>
       match expr_opt {
         None => @doc.concat([@doc.text("return"), semi_doc(opts)])

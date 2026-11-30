@@ -290,10 +290,14 @@ fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
   self.expect(LBrace, "'{'")
   let stmts : Array[Stmt] = []
   while true {
+    self.skip_comments()
     match self.peek().kind {
       RBrace => {
         let _ = self.advance()
         break
+      }
+      Semi => {
+        let _ = self.advance()
       }
       Eof =>
         raise JsParseError(
@@ -305,6 +309,226 @@ fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
     }
   }
   stmts
+}
+
+///|
+fn JsParser::parse_body_or_single(
+  self : JsParser,
+) -> (Array[Stmt], Bool) raise JsParseError {
+  self.skip_comments()
+  if self.peek().kind == LBrace {
+    (self.parse_block(), true)
+  } else {
+    ([self.parse_stmt()], false)
+  }
+}
+
+///|
+fn JsParser::is_for_of_or_in_ahead(self : JsParser) -> Bool {
+  let mut i = self.idx
+  let mut paren = 0
+  let mut brace = 0
+  let mut bracket = 0
+  while i < self.tokens.length() {
+    let tok = self.tokens[i]
+    let at_top = paren == 0 && brace == 0 && bracket == 0
+    match tok.kind {
+      Eof => return false
+      Semi if at_top => return false
+      RParen if at_top => return false
+      Ident("of") | Ident("in") if at_top => return true
+      LParen => paren = paren + 1
+      RParen => if paren > 0 { paren = paren - 1 }
+      LBrace => brace = brace + 1
+      RBrace => if brace > 0 { brace = brace - 1 }
+      LBracket => bracket = bracket + 1
+      RBracket => if bracket > 0 { bracket = bracket - 1 }
+      _ => ()
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn JsParser::parse_var_decl_no_semi(self : JsParser) -> Stmt raise JsParseError {
+  let kind = match self.advance().kind {
+    Ident(k) => k
+    _ => "let"
+  }
+  let name = self.expect_ident()
+  let type_ann = if self.peek().kind == Colon {
+    let _ = self.advance()
+    Some(self.parse_type_annotation(true))
+  } else {
+    None
+  }
+  let init = if self.peek().kind == Op("=") {
+    let _ = self.advance()
+    Some(self.parse_expr())
+  } else {
+    None
+  }
+  VarDecl(kind~, name~, type_ann~, init~)
+}
+
+///|
+fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'for'
+  self.skip_comments()
+  let is_await = if self.peek().kind == Ident("await") {
+    let _ = self.advance()
+    true
+  } else {
+    false
+  }
+  self.expect(LParen, "'('")
+  self.skip_comments()
+  if self.is_for_of_or_in_ahead() {
+    let kind = match self.peek().kind {
+      Ident("const") | Ident("let") | Ident("var") =>
+        match self.advance().kind {
+          Ident(k) => k
+          _ => ""
+        }
+      _ => ""
+    }
+    let var_name = self.expect_ident()
+    self.skip_comments()
+    let is_of = match self.peek().kind {
+      Ident("of") => {
+        let _ = self.advance()
+        true
+      }
+      Ident("in") => {
+        let _ = self.advance()
+        false
+      }
+      _ =>
+        raise JsParseError(
+          message="Expected 'of' or 'in' in for loop",
+          line=self.peek().line,
+          column=self.peek().col,
+        )
+    }
+    let iterable = self.parse_expr()
+    self.expect(RParen, "')'")
+    let (body, braced) = self.parse_body_or_single()
+    ForOfInStmt(is_await~, kind~, var_name~, is_of~, iterable~, body~, braced~)
+  } else {
+    let init : Stmt? = if self.peek().kind == Semi {
+      None
+    } else {
+      match self.peek().kind {
+        Ident("const") | Ident("let") | Ident("var") =>
+          Some(self.parse_var_decl_no_semi())
+        _ => Some(ExprStmt(self.parse_expr()))
+      }
+    }
+    self.expect(Semi, "';' in for header")
+    self.skip_comments()
+    let cond : Expr? = if self.peek().kind == Semi {
+      None
+    } else {
+      Some(self.parse_expr())
+    }
+    self.expect(Semi, "';' in for header")
+    self.skip_comments()
+    let update : Expr? = if self.peek().kind == RParen {
+      None
+    } else {
+      Some(self.parse_expr())
+    }
+    self.expect(RParen, "')'")
+    let (body, braced) = self.parse_body_or_single()
+    ForStmt(init~, cond~, update~, body~, braced~)
+  }
+}
+
+///|
+fn JsParser::parse_try_stmt(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'try'
+  let try_body = self.parse_block()
+  self.skip_comments()
+  let mut catch_param : String? = None
+  let mut catch_body : Array[Stmt]? = None
+  if self.peek().kind == Ident("catch") {
+    let _ = self.advance()
+    self.skip_comments()
+    if self.peek().kind == LParen {
+      let _ = self.advance()
+      catch_param = Some(self.expect_ident())
+      self.expect(RParen, "')'")
+    }
+    catch_body = Some(self.parse_block())
+  }
+  self.skip_comments()
+  let finally_body : Array[Stmt]? = if self.peek().kind == Ident("finally") {
+    let _ = self.advance()
+    Some(self.parse_block())
+  } else {
+    None
+  }
+  TryStmt(try_body~, catch_param~, catch_body~, finally_body~)
+}
+
+///|
+fn JsParser::parse_switch_stmt(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'switch'
+  self.expect(LParen, "'('")
+  let discriminant = self.parse_expr()
+  self.expect(RParen, "')'")
+  self.expect(LBrace, "'{'")
+  let cases : Array[SwitchCase] = []
+  while true {
+    self.skip_comments()
+    match self.peek().kind {
+      RBrace => {
+        let _ = self.advance()
+        break
+      }
+      Ident("case") => {
+        let _ = self.advance()
+        let test_expr = Some(self.parse_expr())
+        self.expect(Colon, "':' after case expression")
+        let body : Array[Stmt] = []
+        while true {
+          self.skip_comments()
+          match self.peek().kind {
+            RBrace | Eof | Ident("case") | Ident("default") => break
+            Semi => {
+              let _ = self.advance()
+            }
+            _ => body.push(self.parse_stmt())
+          }
+        }
+        cases.push({ test_expr, body, })
+      }
+      Ident("default") => {
+        let _ = self.advance()
+        self.expect(Colon, "':' after default")
+        let body : Array[Stmt] = []
+        while true {
+          self.skip_comments()
+          match self.peek().kind {
+            RBrace | Eof | Ident("case") | Ident("default") => break
+            Semi => {
+              let _ = self.advance()
+            }
+            _ => body.push(self.parse_stmt())
+          }
+        }
+        cases.push({ test_expr: None, body, })
+      }
+      _ =>
+        raise JsParseError(
+          message="Expected 'case', 'default' or '}' in switch",
+          line=self.peek().line,
+          column=self.peek().col,
+        )
+    }
+  }
+  SwitchStmt(discriminant~, cases~)
 }
 
 ///|
@@ -904,7 +1128,7 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
       self.expect(LParen, "'('")
       let cond = self.parse_expr()
       self.expect(RParen, "')'")
-      let then_body = self.parse_block()
+      let (then_body, then_braced) = self.parse_body_or_single()
       self.skip_comments()
       if self.peek().kind == Ident("else") {
         let _ = self.advance()
@@ -913,19 +1137,31 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
           IfStmt(
             cond~,
             then_body~,
+            then_braced~,
             else_if=Some(self.parse_stmt()),
             else_body=None,
+            else_braced=false,
           )
         } else {
+          let (eb, ebraced) = self.parse_body_or_single()
           IfStmt(
             cond~,
             then_body~,
+            then_braced~,
             else_if=None,
-            else_body=Some(self.parse_block()),
+            else_body=Some(eb),
+            else_braced=ebraced,
           )
         }
       } else {
-        IfStmt(cond~, then_body~, else_if=None, else_body=None)
+        IfStmt(
+          cond~,
+          then_body~,
+          then_braced~,
+          else_if=None,
+          else_body=None,
+          else_braced=false,
+        )
       }
     }
     Ident("while") => {
@@ -933,8 +1169,21 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
       self.expect(LParen, "'('")
       let cond = self.parse_expr()
       self.expect(RParen, "')'")
-      let body = self.parse_block()
-      WhileStmt(cond~, body~)
+      let (body, braced) = self.parse_body_or_single()
+      WhileStmt(cond~, body~, braced~)
+    }
+    Ident("for") => self.parse_for_stmt()
+    Ident("try") => self.parse_try_stmt()
+    Ident("switch") => self.parse_switch_stmt()
+    Ident("break") => {
+      let _ = self.advance()
+      self.eat_semi()
+      BreakStmt
+    }
+    Ident("continue") => {
+      let _ = self.advance()
+      self.eat_semi()
+      ContinueStmt
     }
     Ident("return") => {
       let _ = self.advance()

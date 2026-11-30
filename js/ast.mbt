@@ -65,6 +65,14 @@ pub(all) struct InterfaceField {
 }
 
 ///|
+/// Switch 分支节点（test_expr 为 None 时表示 default 分支）
+#derive(Debug, Eq)
+pub(all) struct SwitchCase {
+  test_expr : Expr?
+  body : Array[Stmt]
+}
+
+///|
 /// JS / TS 语句 AST
 #derive(Debug, Eq)
 pub(all) enum Stmt {
@@ -91,10 +99,37 @@ pub(all) enum Stmt {
   IfStmt(
     cond~ : Expr,
     then_body~ : Array[Stmt],
+    then_braced~ : Bool,
     else_if~ : Stmt?,
     else_body~ : Array[Stmt]?,
+    else_braced~ : Bool,
   )
-  WhileStmt(cond~ : Expr, body~ : Array[Stmt])
+  WhileStmt(cond~ : Expr, body~ : Array[Stmt], braced~ : Bool)
+  ForStmt(
+    init~ : Stmt?,
+    cond~ : Expr?,
+    update~ : Expr?,
+    body~ : Array[Stmt],
+    braced~ : Bool,
+  )
+  ForOfInStmt(
+    is_await~ : Bool,
+    kind~ : String,
+    var_name~ : String,
+    is_of~ : Bool,
+    iterable~ : Expr,
+    body~ : Array[Stmt],
+    braced~ : Bool,
+  )
+  TryStmt(
+    try_body~ : Array[Stmt],
+    catch_param~ : String?,
+    catch_body~ : Array[Stmt]?,
+    finally_body~ : Array[Stmt]?,
+  )
+  SwitchStmt(discriminant~ : Expr, cases~ : Array[SwitchCase])
+  BreakStmt
+  ContinueStmt
   ReturnStmt(Expr?)
   ThrowStmt(Expr)
   ExprStmt(Expr)
