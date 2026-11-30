@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "breakneo/moon_prettier/html"
+
+import {
+  "breakneo/moon_prettier/doc",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn document_to_doc(HtmlDocument, opts? : HtmlPrintOptions) -> @doc.Doc
+
+pub fn format_html(String, opts? : HtmlPrintOptions) -> String raise HtmlParseError
+
+pub fn is_inline_element(String) -> Bool
+
+pub fn is_void_element(String) -> Bool
+
+pub fn parse_html(String) -> HtmlDocument raise HtmlParseError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror HtmlParseError {
+  HtmlParseError(message~ : String, line~ : Int32, column~ : Int32)
+}
+pub fn HtmlParseError::to_string(Self) -> String
+pub impl Show for HtmlParseError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct HtmlAttr {
+  name : String
+  value : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HtmlDocument {
+  nodes : Array[HtmlNode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HtmlNode {
+  Doctype(String)
+  Comment(String)
+  Text(raw~ : String, leading_ws~ : Bool, trailing_ws~ : Bool)
+  Element(tag~ : String, attrs~ : Array[HtmlAttr], children~ : Array[HtmlNode], self_closing~ : Bool)
+  RawTextElement(tag~ : String, attrs~ : Array[HtmlAttr], raw_body~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HtmlPrintOptions {
+  print_width : Int32
+  tab_width : Int32
+  use_tabs : Bool
+  insert_final_newline : Bool
+}
+pub fn HtmlPrintOptions::default() -> Self
+
+// Type aliases
+
+// Traits

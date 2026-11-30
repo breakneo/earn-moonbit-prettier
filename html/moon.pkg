@@ -1,0 +1,5 @@
+import {
+  "breakneo/moon_prettier/doc",
+  "breakneo/moon_prettier/js",
+  "breakneo/moon_prettier/css",
+}
