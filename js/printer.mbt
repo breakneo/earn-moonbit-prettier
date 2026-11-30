@@ -91,8 +91,19 @@ fn semi_doc(opts : JsPrintOptions) -> @doc.Doc {
 }
 
 ///|
+fn format_binding(name : String, opts : JsPrintOptions) -> String {
+  if !opts.bracket_spacing && name.has_prefix("{ ") && name.has_suffix(" }") {
+    let chars = name.iter().collect()
+    if chars.length() >= 4 {
+      return "{" + String::from_array(chars[2:chars.length() - 2]) + "}"
+    }
+  }
+  name
+}
+
+///|
 fn param_to_doc(p : Param, opts : JsPrintOptions) -> @doc.Doc {
-  let parts : Array[@doc.Doc] = [@doc.text(p.name)]
+  let parts : Array[@doc.Doc] = [@doc.text(format_binding(p.name, opts))]
   match p.type_ann {
     Some(t) => {
       parts.push(@doc.text(": "))
@@ -260,6 +271,12 @@ fn expr_to_doc(expr : Expr, opts : JsPrintOptions) -> @doc.Doc {
         @doc.concat([@doc.text(op), @doc.text(" "), expr_to_doc(arg, opts)])
       } else {
         @doc.concat([@doc.text(op), expr_to_doc(arg, opts)])
+      }
+    Update(op~, arg~, prefix~) =>
+      if prefix {
+        @doc.concat([@doc.text(op), expr_to_doc(arg, opts)])
+      } else {
+        @doc.concat([expr_to_doc(arg, opts), @doc.text(op)])
       }
     Binary(op~, left~, right~) =>
       @doc.group(
@@ -493,7 +510,9 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
       ])
     }
     VarDecl(kind~, name~, type_ann~, init~) => {
-      let parts : Array[@doc.Doc] = [@doc.text("\{kind} \{name}")]
+      let parts : Array[@doc.Doc] = [
+        @doc.text("\{kind} " + format_binding(name, opts)),
+      ]
       match type_ann {
         Some(t) => parts.push(@doc.text(": \{t}"))
         None => ()
@@ -646,7 +665,8 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
     }
     ForOfInStmt(is_await~, kind~, var_name~, is_of~, iterable~, body~, braced~) => {
       let kw = if is_await { "for await (" } else { "for (" }
-      let decl = if kind.is_empty() { var_name } else { "\{kind} \{var_name}" }
+      let bname = format_binding(var_name, opts)
+      let decl = if kind.is_empty() { bname } else { "\{kind} \{bname}" }
       let op = if is_of { " of " } else { " in " }
       let body_doc = if braced {
         @doc.concat([@doc.text(" "), block_to_doc(body, opts)])
@@ -739,6 +759,81 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
     }
     BreakStmt => @doc.concat([@doc.text("break"), semi_doc(opts)])
     ContinueStmt => @doc.concat([@doc.text("continue"), semi_doc(opts)])
+    ClassDecl(name~, super_name~, members~) => {
+      let head : Array[@doc.Doc] = [@doc.text("class \{name}")]
+      match super_name {
+        Some(sup) => head.push(@doc.text(" extends \{sup}"))
+        None => ()
+      }
+      if members.is_empty() {
+        head.push(@doc.text(" {}"))
+        return @doc.concat(head)
+      }
+      head.push(@doc.text(" {"))
+      let body_parts : Array[@doc.Doc] = []
+      for i = 0; i < members.length(); i = i + 1 {
+        if i > 0 {
+          body_parts.push(@doc.hardline())
+        }
+        match members[i] {
+          Field(is_static~, name=fname, type_ann~, init~) => {
+            let fparts : Array[@doc.Doc] = []
+            if is_static {
+              fparts.push(@doc.text("static "))
+            }
+            fparts.push(@doc.text(fname))
+            match type_ann {
+              Some(t) => fparts.push(@doc.text(": \{t}"))
+              None => ()
+            }
+            match init {
+              Some(e) => {
+                fparts.push(@doc.text(" = "))
+                fparts.push(expr_to_doc(e, opts))
+              }
+              None => ()
+            }
+            fparts.push(semi_doc(opts))
+            body_parts.push(@doc.concat(fparts))
+          }
+          Method(
+            is_async~,
+            is_static~,
+            kind~,
+            name=mname,
+            params~,
+            return_type~,
+            body~,
+          ) => {
+            let mparts : Array[@doc.Doc] = []
+            if is_static {
+              mparts.push(@doc.text("static "))
+            }
+            if is_async {
+              mparts.push(@doc.text("async "))
+            }
+            if !kind.is_empty() {
+              mparts.push(@doc.text("\{kind} "))
+            }
+            mparts.push(@doc.text(mname))
+            mparts.push(params_to_doc(params, opts))
+            match return_type {
+              Some(rt) => mparts.push(@doc.text(": \{rt}"))
+              None => ()
+            }
+            mparts.push(@doc.text(" "))
+            mparts.push(block_to_doc(body, opts))
+            body_parts.push(@doc.concat(mparts))
+          }
+        }
+      }
+      @doc.concat([
+        @doc.concat(head),
+        @doc.indent(@doc.concat([@doc.hardline(), @doc.concat(body_parts)])),
+        @doc.hardline(),
+        @doc.text("}"),
+      ])
+    }
     ReturnStmt(expr_opt) =>
       match expr_opt {
         None => @doc.concat([@doc.text("return"), semi_doc(opts)])

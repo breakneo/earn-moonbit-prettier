@@ -70,3 +70,25 @@ test "format_js handles for, for-of, switch-case, try-catch-finally and single-s
   assert_eq(formatted, expected)
   assert_eq(@js.format_js(formatted), formatted)
 }
+
+///|
+test "format_js handles classes, prefix/postfix ++/-- and destructuring" {
+  let input =
+    #|class Base{}class Child extends Base{count:number=0;async load({id,name},[first,second]){const {host,port=80}=cfg;for(const [k,v] of entries){++this.count;}this.count++;}}
+  let formatted = @js.format_js(input)
+  let expected =
+    #|class Base {}
+    #|class Child extends Base {
+    #|  count: number = 0;
+    #|  async load({ id, name }, [first, second]) {
+    #|    const { host, port = 80 } = cfg;
+    #|    for (const [k, v] of entries) {
+    #|      ++this.count;
+    #|    }
+    #|    this.count++;
+    #|  }
+    #|}
+    #|
+  assert_eq(formatted, expected)
+  assert_eq(@js.format_js(formatted), formatted)
+}

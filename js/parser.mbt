@@ -239,6 +239,123 @@ fn JsParser::parse_type_annotation(
 }
 
 ///|
+
+///|
+/// 解析变量/参数/循环绑定名或解构模式（支持对象与数组解构）
+fn JsParser::parse_binding_pattern(
+  self : JsParser,
+) -> String raise JsParseError {
+  self.skip_comments()
+  match self.peek().kind {
+    Ident(name) => {
+      let _ = self.advance()
+      name
+    }
+    LBrace => {
+      let _ = self.advance()
+      let items : Array[String] = []
+      while true {
+        self.skip_comments()
+        if self.peek().kind == RBrace {
+          let _ = self.advance()
+          break
+        }
+        if self.peek().kind == Spread {
+          let _ = self.advance()
+          items.push("..." + self.parse_binding_pattern())
+        } else {
+          let key = self.expect_ident()
+          self.skip_comments()
+          if self.peek().kind == Colon {
+            let _ = self.advance()
+            let sub = self.parse_binding_pattern()
+            self.skip_comments()
+            if self.peek().kind == Op("=") {
+              let _ = self.advance()
+              let def_doc = expr_to_doc(
+                self.parse_expr(),
+                JsPrintOptions::default(),
+              )
+              items.push("\{key}: \{sub} = " + @doc.print_doc(def_doc))
+            } else {
+              items.push("\{key}: \{sub}")
+            }
+          } else if self.peek().kind == Op("=") {
+            let _ = self.advance()
+            let def_doc = expr_to_doc(
+              self.parse_expr(),
+              JsPrintOptions::default(),
+            )
+            items.push("\{key} = " + @doc.print_doc(def_doc))
+          } else {
+            items.push(key)
+          }
+        }
+        self.skip_comments()
+        if self.peek().kind == Comma {
+          let _ = self.advance()
+        } else {
+          self.expect(RBrace, "'}'")
+          break
+        }
+      }
+      if items.is_empty() {
+        "{}"
+      } else {
+        "{ " + items.join(", ") + " }"
+      }
+    }
+    LBracket => {
+      let _ = self.advance()
+      let items : Array[String] = []
+      while true {
+        self.skip_comments()
+        if self.peek().kind == RBracket {
+          let _ = self.advance()
+          break
+        }
+        if self.peek().kind == Comma {
+          let _ = self.advance()
+          items.push("")
+          continue
+        }
+        if self.peek().kind == Spread {
+          let _ = self.advance()
+          items.push("..." + self.parse_binding_pattern())
+        } else {
+          let sub = self.parse_binding_pattern()
+          self.skip_comments()
+          if self.peek().kind == Op("=") {
+            let _ = self.advance()
+            let def_doc = expr_to_doc(
+              self.parse_expr(),
+              JsPrintOptions::default(),
+            )
+            items.push("\{sub} = " + @doc.print_doc(def_doc))
+          } else {
+            items.push(sub)
+          }
+        }
+        self.skip_comments()
+        if self.peek().kind == Comma {
+          let _ = self.advance()
+        } else {
+          self.expect(RBracket, "']'")
+          break
+        }
+      }
+      "[" + items.join(", ") + "]"
+    }
+    _ =>
+      raise JsParseError(
+        message="Expected identifier or destructuring pattern",
+        line=self.peek().line,
+        column=self.peek().col,
+      )
+  }
+}
+
+///|
 fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
   self.expect(LParen, "'('")
   let params : Array[Param] = []
@@ -250,9 +367,9 @@ fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
     }
     let name = if self.peek().kind == Spread {
       let _ = self.advance()
-      "..." + self.expect_ident()
+      "..." + self.parse_binding_pattern()
     } else {
-      self.expect_ident()
+      self.parse_binding_pattern()
     }
     self.skip_comments()
     let mut final_name = name
@@ -356,7 +473,7 @@ fn JsParser::parse_var_decl_no_semi(self : JsParser) -> Stmt raise JsParseError 
     Ident(k) => k
     _ => "let"
   }
-  let name = self.expect_ident()
+  let name = self.parse_binding_pattern()
   let type_ann = if self.peek().kind == Colon {
     let _ = self.advance()
     Some(self.parse_type_annotation(true))
@@ -393,7 +510,7 @@ fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
         }
       _ => ""
     }
-    let var_name = self.expect_ident()
+    let var_name = self.parse_binding_pattern()
     self.skip_comments()
     let is_of = match self.peek().kind {
       Ident("of") => {
@@ -457,7 +574,7 @@ fn JsParser::parse_try_stmt(self : JsParser) -> Stmt raise JsParseError {
     self.skip_comments()
     if self.peek().kind == LParen {
       let _ = self.advance()
-      catch_param = Some(self.expect_ident())
+      catch_param = Some(self.parse_binding_pattern())
       self.expect(RParen, "')'")
     }
     catch_body = Some(self.parse_block())
@@ -856,6 +973,13 @@ fn JsParser::parse_postfix(self : JsParser) -> Expr raise JsParseError {
         let args = self.parse_args()
         expr = Call(callee=expr, args~)
       }
+      Op("++") | Op("--") => {
+        let op = match self.advance().kind {
+          Op(s) => s
+          _ => "++"
+        }
+        expr = Update(op~, arg=expr, prefix=false)
+      }
       _ => break
     }
   }
@@ -866,6 +990,13 @@ fn JsParser::parse_postfix(self : JsParser) -> Expr raise JsParseError {
 fn JsParser::parse_unary(self : JsParser) -> Expr raise JsParseError {
   self.skip_comments()
   match self.peek().kind {
+    Op("++") | Op("--") => {
+      let op = match self.advance().kind {
+        Op(s) => s
+        _ => "++"
+      }
+      Update(op~, arg=self.parse_unary(), prefix=true)
+    }
     Op("!") | Op("-") | Op("+") => {
       let op = match self.advance().kind {
         Op(s) => s
@@ -1045,6 +1176,112 @@ fn JsParser::parse_interface(self : JsParser) -> Stmt raise JsParseError {
 }
 
 ///|
+fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
+  let _ = self.advance() // 'class'
+  let name = self.expect_ident()
+  self.skip_comments()
+  let super_name = if self.peek().kind == Ident("extends") {
+    let _ = self.advance()
+    let sup_expr = self.parse_member_only()
+    Some(@doc.print_doc(expr_to_doc(sup_expr, JsPrintOptions::default())))
+  } else {
+    None
+  }
+  self.expect(LBrace, "'{'")
+  let members : Array[ClassMember] = []
+  while true {
+    self.skip_comments()
+    if self.peek().kind == RBrace {
+      let _ = self.advance()
+      break
+    }
+    if self.peek().kind == Semi {
+      let _ = self.advance()
+      continue
+    }
+    if self.peek().kind == Eof {
+      raise JsParseError(
+        message="Unclosed class '{' block",
+        line=self.peek().line,
+        column=self.peek().col,
+      )
+    }
+    let mut is_static = false
+    let mut is_async = false
+    let mut kind = ""
+    if self.peek().kind == Ident("static") &&
+      self.idx + 1 < self.tokens.length() {
+      let nxt = self.tokens[self.idx + 1].kind
+      if nxt != LParen && nxt != Op("=") && nxt != Colon && nxt != Semi {
+        let _ = self.advance()
+        is_static = true
+        self.skip_comments()
+      }
+    }
+    if self.peek().kind == Ident("async") && self.idx + 1 < self.tokens.length() {
+      let nxt = self.tokens[self.idx + 1].kind
+      if nxt != LParen && nxt != Op("=") && nxt != Colon && nxt != Semi {
+        let _ = self.advance()
+        is_async = true
+        self.skip_comments()
+      }
+    }
+    match self.peek().kind {
+      Ident("get") | Ident("set") if self.idx + 1 < self.tokens.length() => {
+        let nxt = self.tokens[self.idx + 1].kind
+        if nxt != LParen && nxt != Op("=") && nxt != Colon && nxt != Semi {
+          kind = match self.advance().kind {
+            Ident(k) => k
+            _ => ""
+          }
+          self.skip_comments()
+        }
+      }
+      _ => ()
+    }
+    let mname = self.expect_ident()
+    self.skip_comments()
+    if self.peek().kind == LParen {
+      let params = self.parse_params()
+      let return_type = if self.peek().kind == Colon {
+        let _ = self.advance()
+        Some(self.parse_type_annotation(false))
+      } else {
+        None
+      }
+      let body = self.parse_block()
+      members.push(
+        Method(
+          is_async~,
+          is_static~,
+          kind~,
+          name=mname,
+          params~,
+          return_type~,
+          body~,
+        ),
+      )
+    } else {
+      let type_ann = if self.peek().kind == Colon {
+        let _ = self.advance()
+        Some(self.parse_type_annotation(true))
+      } else {
+        None
+      }
+      let init = if self.peek().kind == Op("=") {
+        let _ = self.advance()
+        Some(self.parse_expr())
+      } else {
+        None
+      }
+      self.eat_semi()
+      members.push(Field(is_static~, name=mname, type_ann~, init~))
+    }
+  }
+  ClassDecl(name~, super_name~, members~)
+}
+
+///|
 fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
   match self.peek().kind {
     Comment(c) => {
@@ -1073,12 +1310,13 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
       TypeAlias(name~, value~)
     }
     Ident("interface") => self.parse_interface()
+    Ident("class") => self.parse_class_decl()
     Ident("const") | Ident("let") | Ident("var") => {
       let kind = match self.advance().kind {
         Ident(k) => k
         _ => "const"
       }
-      let name = self.expect_ident()
+      let name = self.parse_binding_pattern()
       let type_ann = if self.peek().kind == Colon {
         let _ = self.advance()
         Some(self.parse_type_annotation(true))

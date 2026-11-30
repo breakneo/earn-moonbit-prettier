@@ -37,6 +37,7 @@ pub(all) enum Expr {
   ArrayLit(Array[Expr])
   ObjectLit(Array[ObjectProp])
   Unary(op~ : String, arg~ : Expr)
+  Update(op~ : String, arg~ : Expr, prefix~ : Bool)
   Binary(op~ : String, left~ : Expr, right~ : Expr)
   Assign(op~ : String, left~ : Expr, right~ : Expr)
   Ternary(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
@@ -62,6 +63,22 @@ pub(all) struct InterfaceField {
   name : String
   optional : Bool
   type_ann : String
+}
+
+///|
+/// Class 成员 AST（字段与方法）
+#derive(Debug, Eq)
+pub(all) enum ClassMember {
+  Field(is_static~ : Bool, name~ : String, type_ann~ : String?, init~ : Expr?)
+  Method(
+    is_async~ : Bool,
+    is_static~ : Bool,
+    kind~ : String,
+    name~ : String,
+    params~ : Array[Param],
+    return_type~ : String?,
+    body~ : Array[Stmt],
+  )
 }
 
 ///|
@@ -130,6 +147,11 @@ pub(all) enum Stmt {
   SwitchStmt(discriminant~ : Expr, cases~ : Array[SwitchCase])
   BreakStmt
   ContinueStmt
+  ClassDecl(
+    name~ : String,
+    super_name~ : String?,
+    members~ : Array[ClassMember],
+  )
   ReturnStmt(Expr?)
   ThrowStmt(Expr)
   ExprStmt(Expr)

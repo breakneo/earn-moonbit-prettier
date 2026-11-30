@@ -23,6 +23,12 @@ pub impl Show for JsParseError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum ClassMember {
+  Field(is_static~ : Bool, name~ : String, type_ann~ : String?, init~ : Expr?)
+  Method(is_async~ : Bool, is_static~ : Bool, kind~ : String, name~ : String, params~ : Array[Param], return_type~ : String?, body~ : Array[Stmt])
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Expr {
   Ident(String)
   NumberLit(String)
@@ -33,6 +39,7 @@ pub(all) enum Expr {
   ArrayLit(Array[Expr])
   ObjectLit(Array[ObjectProp])
   Unary(op~ : String, arg~ : Expr)
+  Update(op~ : String, arg~ : Expr, prefix~ : Bool)
   Binary(op~ : String, left~ : Expr, right~ : Expr)
   Assign(op~ : String, left~ : Expr, right~ : Expr)
   Ternary(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
@@ -115,6 +122,7 @@ pub(all) enum Stmt {
   SwitchStmt(discriminant~ : Expr, cases~ : Array[SwitchCase])
   BreakStmt
   ContinueStmt
+  ClassDecl(name~ : String, super_name~ : String?, members~ : Array[ClassMember])
   ReturnStmt(Expr?)
   ThrowStmt(Expr)
   ExprStmt(Expr)

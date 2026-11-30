@@ -361,6 +361,16 @@ fn JsLexer::tokenize(self : JsLexer) -> Array[Tok] raise JsParseError {
         let _ = self.advance()
         out.push({ kind: Op("||"), line, col, })
       }
+      Some('+') if self.peek_at(1) == Some('+') => {
+        let _ = self.advance()
+        let _ = self.advance()
+        out.push({ kind: Op("++"), line, col, })
+      }
+      Some('-') if self.peek_at(1) == Some('-') => {
+        let _ = self.advance()
+        let _ = self.advance()
+        out.push({ kind: Op("--"), line, col, })
+      }
       Some('+') if self.peek_at(1) == Some('=') => {
         let _ = self.advance()
         let _ = self.advance()
