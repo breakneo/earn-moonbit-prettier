@@ -176,6 +176,145 @@ const cases = [
     parser: "markdown",
     code: "## Guide\n\n1. First step\n2. Second step\n\nDone.\n",
   },
+
+  // --- JS/TS Phase 2 (for / try / switch / class / destructuring / ++--) ---
+  {
+    name: "js: classic for loop with i++",
+    parser: "js",
+    code: "function sum(n){let s=0;for(let i=0;i<n;i++){s+=i;}return s;}",
+  },
+  {
+    name: "js: for-of and for-in loops",
+    parser: "js",
+    code: "for(const item of list){log(item);}for(const key in obj){log(key);}",
+  },
+  {
+    name: "js: for-await-of loop",
+    parser: "js",
+    code: "async function drain(stream){for await(const chunk of stream){write(chunk);}}",
+  },
+  {
+    name: "js: switch-case with fallthrough and default",
+    parser: "js",
+    code: "function route(code){switch(code){case 200:case 201:return 'ok';default:return 'err';}}",
+  },
+  {
+    name: "js: try-catch-finally with error param",
+    parser: "js",
+    code: "try{run();}catch(err){log(err);}finally{cleanup();}",
+  },
+  {
+    name: "js: try-catch optional binding",
+    parser: "js",
+    code: "try{parse();}catch{fallback();}",
+  },
+  {
+    name: "js: single-stmt if and continue",
+    parser: "js",
+    code: "for(let i=0;i<10;i++){if(i===0)continue;if(i===5)break;work(i);}",
+  },
+  {
+    name: "js: class extends with fields and async/static methods",
+    parser: "js",
+    code: "class Base{}class Child extends Base{count=0;static create(){return new Child();}async load(id){return await fetch(id);}}",
+  },
+  {
+    name: "js: class getter and setter",
+    parser: "js",
+    code: "class Box{value=1;get current(){return this.value;}set current(v){this.value=v;}}",
+  },
+  {
+    name: "js: object and array destructuring in const",
+    parser: "js",
+    code: "const {host,port=80,nested:{tls}}=cfg;const [first,,...rest]=items;",
+  },
+  {
+    name: "js: destructuring in function params",
+    parser: "js",
+    code: "function connect({host,port},[primary,backup]){return host+primary+backup;}",
+  },
+  {
+    name: "js: prefix and postfix ++/--",
+    parser: "js",
+    code: "let a=1;let b=a++;let c=++a;a--;--b;",
+  },
+  {
+    name: "js: while loop with break and continue",
+    parser: "js",
+    code: "while(ready){if(skip){continue;}if(done){break;}tick();}",
+  },
+  {
+    name: "ts: class with typed fields and return type",
+    parser: "ts",
+    code: "export class Counter{privateValue:number=0;inc(step:number=1):number{this.privateValue+=step;return this.privateValue;}}",
+  },
+  {
+    name: "ts: destructuring with type annotation",
+    parser: "ts",
+    code: "const {id,name}:User=payload;",
+  },
+
+  // --- HTML5 (12 cases) ---
+  {
+    name: "html: full page with doctype, meta, comment and void tags",
+    parser: "html",
+    code: '<!DOCTYPE HTML><html><head><META charset="UTF-8" /><title>App</title></head><body><!-- note --><div id="app" class="main" disabled><p>Hello <b>World</b></p><input type="text" disabled /><br/></div></body></html>',
+  },
+  {
+    name: "html: lowercase doctype preserved",
+    parser: "html",
+    code: "<!doctype html><html><body></body></html>",
+  },
+  {
+    name: "html: multi-attribute element wraps across lines",
+    parser: "html",
+    code: '<div class="very-long-class-name-one two three four five six seven eight" id="main-panel" data-role="container" aria-label="Navigation bar" disabled><span>Hi</span></div>',
+  },
+  {
+    name: "html: long void img tag wraps with closing slash",
+    parser: "html",
+    code: '<img src="https://example.com/assets/images/banner-hero-desktop.png" alt="Hero banner illustration" width="1200" height="630" loading="lazy" />',
+  },
+  {
+    name: "html: empty body with wrapped attributes",
+    parser: "html",
+    code: '<div class="very-long-class-one two three four five six seven eight nine ten" id="empty"></div>',
+  },
+  {
+    name: "html: uppercase tag and attr names normalized",
+    parser: "html",
+    code: '<DIV Class="card" ID="main">hi</DIV>',
+  },
+  {
+    name: "html: boolean and empty string attributes",
+    parser: "html",
+    code: '<input type="checkbox" checked="" disabled>',
+  },
+  {
+    name: "html: quote normalization with inner quotes",
+    parser: "html",
+    code: "<a href='/home' title=\"say 'hi'\">Home</a>",
+  },
+  {
+    name: "html: inline children wrap cleanly",
+    parser: "html",
+    code: '<p>Welcome to <strong>MoonBit</strong> and <a href="https://moonbitlang.com">Prettier</a>!</p>',
+  },
+  {
+    name: "html: nested section keeps short inline row on one line",
+    parser: "html",
+    code: '<section><div class="row"><span class="tag">A</span><span class="tag">B</span></div></section>',
+  },
+  {
+    name: "html: embedded script and style formatting",
+    parser: "html",
+    code: "<script>function greet(name){return 'hi '+name;}</script><style>.a{color:red}</style>",
+  },
+  {
+    name: "html: unordered list items",
+    parser: "html",
+    code: "<ul>\n  <li>one</li>\n  <li>two</li>\n</ul>",
+  },
 ];
 
 function mapPrettierParser(p) {

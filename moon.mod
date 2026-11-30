@@ -15,6 +15,7 @@ keywords = [
   "wadler-lindig",
   "json",
   "css",
+  "html",
   "javascript",
   "typescript",
   "markdown",
@@ -23,4 +24,4 @@ keywords = [
 
 preferred_target = "wasm-gc"
 
-description = "Prettier-compatible multi-language code formatter (JSON/JSONC, CSS, JS/TS, Markdown) built in pure MoonBit with a Wadler-Lindig layout engine, zero C FFI, and native/WASM/JS targets."
+description = "Prettier-compatible multi-language code formatter (JSON/JSONC, CSS, HTML5, JS/TS, Markdown) built in pure MoonBit with a Wadler-Lindig layout engine, zero C FFI, and native/WASM/JS targets."

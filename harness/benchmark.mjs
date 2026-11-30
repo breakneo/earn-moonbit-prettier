@@ -35,6 +35,14 @@ for (let i = 0; i < 40; i++) {
 }
 const sampleJs = jsFuncs.join("\n");
 
+const htmlCards = [];
+for (let i = 0; i < 40; i++) {
+  htmlCards.push(
+    `<div class="card" id="card-${i}" data-index="${i}"><h2>Title ${i}</h2><p>Hello <b>MoonBit</b> world</p><img src="a.png" alt="pic"></div>`
+  );
+}
+const sampleHtml = `<!DOCTYPE html><html><body>${htmlCards.join("")}</body></html>`;
+
 async function benchSuite(label, parser, prettierParser, code, rounds) {
   // warmup
   await prettier.format(code, { parser: prettierParser });
@@ -62,6 +70,7 @@ async function benchSuite(label, parser, prettierParser, code, rounds) {
 console.log("=== Throughput Benchmark (moon_prettier JS target vs Official Prettier 3.x) ===");
 await benchSuite("JSON (60 obj)", "json", "json", sampleJson, 60);
 await benchSuite("CSS (50 rule)", "css", "css", sampleCss, 60);
+await benchSuite("HTML (40 div)", "html", "html", sampleHtml, 60);
 await benchSuite("JS (40 fn)", "js", "babel", sampleJs, 60);
 
 const wasmPath = path.join(rootDir, "_build/wasm-gc/release/build/wasm/wasm.wasm");
