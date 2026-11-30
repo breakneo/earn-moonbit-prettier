@@ -47,6 +47,7 @@ pub(all) enum Language {
   Json
   Jsonc
   Css
+  Html
   JavaScript
   TypeScript
   Markdown

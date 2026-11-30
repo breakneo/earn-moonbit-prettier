@@ -58,6 +58,16 @@ pub fn format(
         CssParseError(message~, line~, column~) =>
           raise SyntaxError(message~, line~, column~)
       }
+    Html =>
+      @html.format_html(source, opts={
+        print_width: opts.print_width,
+        tab_width: opts.tab_width,
+        use_tabs: opts.use_tabs,
+        insert_final_newline: opts.insert_final_newline,
+      }) catch {
+        HtmlParseError(message~, line~, column~) =>
+          raise SyntaxError(message~, line~, column~)
+      }
     JavaScript | TypeScript =>
       @js.format_js(source, opts={
         print_width: opts.print_width,

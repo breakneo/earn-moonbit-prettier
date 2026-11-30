@@ -14,6 +14,7 @@ pub(all) enum Language {
   Json
   Jsonc
   Css
+  Html
   JavaScript
   TypeScript
   Markdown
@@ -108,6 +109,10 @@ pub fn infer_language(name_or_path : String) -> Language? {
     Some(Json)
   } else if lower == "css" || lower.has_suffix(".css") {
     Some(Css)
+  } else if lower == "html" ||
+    lower.has_suffix(".html") ||
+    lower.has_suffix(".htm") {
+    Some(Html)
   } else if lower == "js" ||
     lower == "javascript" ||
     lower == "babel" ||

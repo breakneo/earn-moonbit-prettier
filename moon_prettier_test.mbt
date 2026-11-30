@@ -29,6 +29,8 @@ test "infer_language resolves parser aliases and file extensions" {
   assert_eq(@moon_prettier.infer_language("settings.jsonc"), Some(Jsonc))
   assert_eq(@moon_prettier.infer_language("tsconfig.json"), Some(Jsonc))
   assert_eq(@moon_prettier.infer_language("styles/main.CSS"), Some(Css))
+  assert_eq(@moon_prettier.infer_language("public/index.html"), Some(Html))
+  assert_eq(@moon_prettier.infer_language("legacy.htm"), Some(Html))
   assert_eq(@moon_prettier.infer_language("src/app.js"), Some(JavaScript))
   assert_eq(@moon_prettier.infer_language("src/app.tsx"), Some(TypeScript))
   assert_eq(@moon_prettier.infer_language("README.md"), Some(Markdown))
@@ -55,6 +57,12 @@ test "unified format facade handles all supported languages and check()" {
   let css_out = @moon_prettier.format_by_name(".a{color:red}", "app.css")
   assert_eq(css_out, ".a {\n  color: red;\n}\n")
   assert_true(@moon_prettier.check(css_out, Css))
+
+  let html_out = @moon_prettier.format_by_name(
+    "<DIV class='box'><br></DIV>", "index.html",
+  )
+  assert_eq(html_out, "<div class=\"box\"><br /></div>\n")
+  assert_true(@moon_prettier.check(html_out, Html))
 
   let ts_out = @moon_prettier.format_by_name(
     "export const sum=(a:number,b:number):number=>a+b", "math.ts",

@@ -31,7 +31,7 @@ fn print_help() -> Unit {
   println("")
   println("Options:")
   println(
-    "  --parser <json|jsonc|css|js|ts|markdown>  Override parser (auto-inferred from filename)",
+    "  --parser <json|jsonc|css|html|js|ts|markdown>  Override parser (auto-inferred from filename)",
   )
   println(
     "  --print-width <n>                         Line width limit (default: 80)",
