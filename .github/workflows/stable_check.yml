@@ -1,4 +1,4 @@
-name: check
+name: CI
 
 on:
   push:
@@ -22,25 +22,76 @@ jobs:
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
       - name: moon version
-        run: |
-          moon version --all
+        run: moon version --all
 
       - name: moon update
-        run: |
-          moon update
+        run: moon update
 
-      - name: moon check
-        run: moon check --deny-warn
+      - name: moon fmt check
+        run: moon fmt --check
 
-      - name: format diff
+      - name: moon check (wasm-gc, js, native)
         run: |
-          moon fmt
-          git diff --exit-code
+          moon check --deny-warn --target wasm-gc
+          moon check --deny-warn --target js
+          moon check --deny-warn --target native
 
-      - name: moon test
+      - name: moon test (wasm-gc, js, native)
         run: |
-          moon test --target all
+          moon test --target wasm-gc
+          moon test --target js
+          moon test --target native
 
       - name: moon test --release
+        run: moon test --target all --release
+
+  differential-harness:
+    name: differential-harness & playground-verify
+    runs-on: ubuntu-latest
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "harness/package-lock.json"
+
+      - name: moon update
+        run: moon update
+
+      - name: Build release artifacts (wasm-gc, js, native)
         run: |
-          moon test --target all --release
+          moon build --release --target wasm-gc
+          moon build --release --target js
+          moon build --release --target native
+
+      - name: Verify mooncakes.io package manifest
+        run: moon package --list
+
+      - name: Install harness dependencies
+        working-directory: harness
+        run: npm ci
+
+      - name: Run Prettier differential tests & benchmarks
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "### Differential Test & Benchmark Report"
+            echo '```text'
+            (cd harness && npm run diff) | tee /tmp/diff.log
+            echo ""
+            (cd harness && npm run bench) | tee /tmp/bench.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and verify Playground static site
+        run: |
+          node playground/build_site.mjs
+          node playground/verify_site.mjs
