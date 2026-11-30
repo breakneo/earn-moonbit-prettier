@@ -14,8 +14,7 @@ test "format_html normalizes doctype, void elements, comments and nested blocks"
     #|    <!-- note -->
     #|    <div id="app" class="container" disabled>
     #|      <p>Hello <b>World</b></p>
-    #|      <input type="text" disabled />
-    #|      <br />
+    #|      <input type="text" disabled /><br />
     #|    </div>
     #|  </body>
     #|</html>

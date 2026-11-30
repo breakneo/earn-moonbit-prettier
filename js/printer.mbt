@@ -91,19 +91,115 @@ fn semi_doc(opts : JsPrintOptions) -> @doc.Doc {
 }
 
 ///|
-fn format_binding(name : String, opts : JsPrintOptions) -> String {
-  if !opts.bracket_spacing && name.has_prefix("{ ") && name.has_suffix(" }") {
-    let chars = name.iter().collect()
-    if chars.length() >= 4 {
-      return "{" + String::from_array(chars[2:chars.length() - 2]) + "}"
+fn split_binding_elements(inner : String) -> Array[String] {
+  let chars = inner.iter().collect()
+  let out : Array[String] = []
+  let sb = StringBuilder::StringBuilder()
+  let mut brace = 0
+  let mut bracket = 0
+  let mut paren = 0
+  let mut quote : Char? = None
+  let mut i = 0
+  while i < chars.length() {
+    let c = chars[i]
+    match quote {
+      Some(q) => {
+        sb.write_char(c)
+        if c == '\\' && i + 1 < chars.length() {
+          i = i + 1
+          sb.write_char(chars[i])
+        } else if c == q {
+          quote = None
+        }
+      }
+      None =>
+        if c == '"' || c == '\'' || c == '`' {
+          quote = Some(c)
+          sb.write_char(c)
+        } else if c == '{' {
+          brace = brace + 1
+          sb.write_char(c)
+        } else if c == '}' {
+          if brace > 0 {
+            brace = brace - 1
+          }
+          sb.write_char(c)
+        } else if c == '[' {
+          bracket = bracket + 1
+          sb.write_char(c)
+        } else if c == ']' {
+          if bracket > 0 {
+            bracket = bracket - 1
+          }
+          sb.write_char(c)
+        } else if c == '(' {
+          paren = paren + 1
+          sb.write_char(c)
+        } else if c == ')' {
+          if paren > 0 {
+            paren = paren - 1
+          }
+          sb.write_char(c)
+        } else if c == ',' && brace == 0 && bracket == 0 && paren == 0 {
+          out.push(sb.to_string().trim().to_owned())
+          sb.reset()
+        } else {
+          sb.write_char(c)
+        }
     }
+    i = i + 1
   }
-  name
+  out.push(sb.to_string().trim().to_owned())
+  out
+}
+
+///|
+fn binding_to_doc(name : String, opts : JsPrintOptions) -> @doc.Doc {
+  let trimmed = name.trim().to_owned()
+  if trimmed.has_prefix("{") && trimmed.has_suffix("}") {
+    let chars = trimmed.iter().collect()
+    let inner = String::from_array(chars[1:chars.length() - 1])
+      .trim()
+      .to_owned()
+    if inner.is_empty() {
+      return @doc.text("{}")
+    }
+    let items = split_binding_elements(inner)
+    let mut has_nested = false
+    let item_docs : Array[@doc.Doc] = []
+    for item in items {
+      if item.contains_char('{') || item.contains_char('[') {
+        has_nested = true
+      }
+      item_docs.push(@doc.text(item))
+    }
+    let edge = if opts.bracket_spacing { @doc.line() } else { @doc.softline() }
+    let trailing = match opts.trailing_comma {
+      None => @doc.empty()
+      Es5 | All => @doc.if_break(@doc.text(","))
+    }
+    return @doc.group(
+      @doc.concat([
+        @doc.text("{"),
+        @doc.indent(
+          @doc.concat([
+            edge,
+            @doc.join(@doc.concat([@doc.text(","), @doc.line()]), item_docs),
+            trailing,
+          ]),
+        ),
+        edge,
+        @doc.text("}"),
+      ]),
+      should_break=has_nested,
+    )
+  }
+  @doc.text(trimmed)
 }
 
 ///|
 fn param_to_doc(p : Param, opts : JsPrintOptions) -> @doc.Doc {
-  let parts : Array[@doc.Doc] = [@doc.text(format_binding(p.name, opts))]
+  let parts : Array[@doc.Doc] = [binding_to_doc(p.name, opts)]
   match p.type_ann {
     Some(t) => {
       parts.push(@doc.text(": "))
@@ -511,7 +607,8 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
     }
     VarDecl(kind~, name~, type_ann~, init~) => {
       let parts : Array[@doc.Doc] = [
-        @doc.text("\{kind} " + format_binding(name, opts)),
+        @doc.text("\{kind} "),
+        binding_to_doc(name, opts),
       ]
       match type_ann {
         Some(t) => parts.push(@doc.text(": \{t}"))
@@ -665,8 +762,11 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
     }
     ForOfInStmt(is_await~, kind~, var_name~, is_of~, iterable~, body~, braced~) => {
       let kw = if is_await { "for await (" } else { "for (" }
-      let bname = format_binding(var_name, opts)
-      let decl = if kind.is_empty() { bname } else { "\{kind} \{bname}" }
+      let decl_doc = if kind.is_empty() {
+        binding_to_doc(var_name, opts)
+      } else {
+        @doc.concat([@doc.text("\{kind} "), binding_to_doc(var_name, opts)])
+      }
       let op = if is_of { " of " } else { " in " }
       let body_doc = if braced {
         @doc.concat([@doc.text(" "), block_to_doc(body, opts)])
@@ -675,7 +775,7 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
       }
       let d = @doc.concat([
         @doc.text(kw),
-        @doc.text(decl),
+        decl_doc,
         @doc.text(op),
         expr_to_doc(iterable, opts),
         @doc.text(")"),

@@ -248,9 +248,21 @@ fn html_node_to_doc(node : HtmlNode, opts : HtmlPrintOptions) -> @doc.Doc {
         )
       }
       let inner_parts : Array[@doc.Doc] = []
-      for child in children {
-        inner_parts.push(@doc.hardline())
-        inner_parts.push(html_node_to_doc(child, opts))
+      let mut idx = 0
+      while idx < children.length() {
+        if is_inline_node(children[idx]) {
+          let run : Array[HtmlNode] = []
+          while idx < children.length() && is_inline_node(children[idx]) {
+            run.push(children[idx])
+            idx = idx + 1
+          }
+          inner_parts.push(@doc.hardline())
+          inner_parts.push(@doc.group(render_inline_children(run, opts)))
+        } else {
+          inner_parts.push(@doc.hardline())
+          inner_parts.push(html_node_to_doc(children[idx], opts))
+          idx = idx + 1
+        }
       }
       @doc.concat([
         open_doc,
