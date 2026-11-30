@@ -1,12 +1,29 @@
 # `moon_prettier`
 
+[![CI](https://github.com/breakneo/earn-moonbit-prettier/actions/workflows/stable_check.yml/badge.svg)](https://github.com/breakneo/earn-moonbit-prettier/actions/workflows/stable_check.yml)
+[![Playground](https://img.shields.io/badge/Playground-WASM--GC%20vs%20Prettier-7c6df2)](https://breakneo.github.io/earn-moonbit-prettier/)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 纯 MoonBit 实现的 Prettier 兼容多语言代码格式化引擎（零 C FFI），内置 Wadler-Lindig 最优换行打印内核，支持 **JSON / JSONC、CSS、HTML5、JavaScript / TypeScript、Markdown**，可同时编译至 **WASM-GC（98.5 KB）**、**JS (ESM)** 与 **Native Async CLI**。
 
 ## 为什么做 `moon_prettier`
 
 - **填补 `mooncakes.io` 空白**：MoonBit 生态已有编辑器（`codemirror`）、CSS 工具（`tailwindcss`）与单格式打印库，但缺少一套对齐 Prettier 行为的跨语言前端代码格式化引擎。
-- **极小 WASM 体积与高吞吐**：基于 MoonBit 1.0 + JS String Builtins 编译的 `wasm-gc` 发布产物仅 **98.5 KB**；在 Node.js 实测中，JS 编译产物相比官方 Prettier 3.x 达到 **2.65×–9.47×** 加速（详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)）。
-- **可复现的差分验证闭环**：以官方 `prettier@3.x` 为 Oracle，58 组跨语言/跨选项差分测试 **58/58（100%）逐字符一致**，**58/58 幂等**，**Native 与 JS 产物 58/58 零偏差**。
+- **极小 WASM 体积与高吞吐**：基于 MoonBit 1.0 + JS String Builtins 编译的 `wasm-gc` 发布产物仅 **98.5 KB**（对比浏览器端 Prettier Standalone + 6 语言插件 **2.06 MB**）；在 Node.js v24 同进程实测中，**WASM-GC 产物达到官方 Prettier 3.x 的 10.20×–14.79×**，JS 产物达到 **2.85×–8.14×** 加速（详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)）。
+- **可复现的三端差分验证闭环**：以官方 `prettier@3.x` 为 Oracle，58 组跨语言/跨选项差分测试 **58/58（100%）逐字符一致**，**58/58 幂等**，**Native == JS == WASM-GC 三目标 58/58 零偏差**。
+
+## 在线对比 Playground
+
+- **线上地址**：[breakneo.github.io/earn-moonbit-prettier](https://breakneo.github.io/earn-moonbit-prettier/)（随 `main` 分支通过 `.github/workflows/pages.yml` 自动构建发布）。
+- **核心特性**：浏览器优先原生加载 **98.5 KB WASM-GC**（基于 JS String Builtins；不支持的浏览器自动降级至 JS ESM），与自托管、零外部 CDN 依赖的官方 Prettier 3.10.1 **三栏并排实时对比**，支持行级差异高亮与一键核验 7 语言预设。
+- **本地预览**：
+
+```bash
+moon build --release --target wasm-gc && moon build --release --target js
+(cd harness && npm ci)
+node playground/build_site.mjs && node playground/verify_site.mjs
+npx --yes serve playground/dist
+```
 
 ## 快速上手（可执行文档示例）
 
@@ -76,8 +93,11 @@ moon build --release --target js
 moon build --release --target native
 moon package --list
 
-# 运行官方 Prettier 差分测试与性能基准
-cd harness && npm install && npm run diff && npm run bench
+# 运行官方 Prettier 差分测试与性能基准（覆盖 JS 与 WASM-GC）
+(cd harness && npm ci && npm run diff && npm run bench)
+
+# 构建并校验零 CDN Playground 静态站
+node playground/build_site.mjs && node playground/verify_site.mjs
 ```
 
 ### CLI 使用示例
