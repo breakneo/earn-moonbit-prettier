@@ -3,22 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>moon_prettier Playground — 纯 MoonBit Prettier 兼容格式化引擎</title>
+    <title>moon_prettier Playground — WASM-GC vs 官方 Prettier 3.x 实时并排对比</title>
     <style>
       :root {
-        --bg: #0f1117;
-        --panel: #161a23;
-        --border: #2a3142;
+        --bg: #0b0e14;
+        --panel: #131822;
+        --panel-2: #181f2c;
+        --border: #273043;
         --text: #e6edf3;
-        --muted: #8b949e;
-        --accent: #7c6df2;
+        --muted: #8b96a8;
+        --accent: #8b7cff;
         --ok: #3fb950;
+        --ok-bg: rgba(63, 185, 80, 0.14);
+        --warn: #d29922;
+        --warn-bg: rgba(210, 153, 34, 0.15);
         --err: #f85149;
+        --err-bg: rgba(248, 81, 73, 0.15);
       }
-      * { box-sizing: border-box; }
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         background: var(--bg);
         color: var(--text);
         min-height: 100vh;
@@ -26,44 +33,61 @@
         flex-direction: column;
       }
       header {
-        padding: 14px 20px;
+        padding: 12px 18px;
         border-bottom: 1px solid var(--border);
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .top-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: 10px 14px;
         align-items: center;
         justify-content: space-between;
-        background: var(--panel);
       }
       .brand {
         font-weight: 700;
         font-size: 16px;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
+      }
+      .brand a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 2px 8px;
+      }
+      .brand a:hover {
+        color: var(--text);
+        border-color: var(--accent);
       }
       .badge {
         font-size: 12px;
-        padding: 2px 8px;
+        font-weight: 600;
+        padding: 3px 9px;
         border-radius: 999px;
-        background: rgba(124, 109, 242, 0.2);
-        color: #c5baff;
-        border: 1px solid rgba(124, 109, 242, 0.4);
+        background: rgba(139, 124, 255, 0.16);
+        color: #cec6ff;
+        border: 1px solid rgba(139, 124, 255, 0.42);
+      }
+      .badge-size {
+        background: rgba(56, 139, 253, 0.14);
+        color: #9dc8ff;
+        border-color: rgba(56, 139, 253, 0.35);
       }
       .controls {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: 8px 12px;
         align-items: center;
-        font-size: 13px;
-      }
-      select, input[type="number"] {
-        background: var(--bg);
-        color: var(--text);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 5px 8px;
-        font-size: 13px;
+        font-size: 12.5px;
       }
       label {
         display: inline-flex;
@@ -71,155 +95,676 @@
         gap: 5px;
         color: var(--muted);
       }
+      select,
+      input[type="number"] {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 12.5px;
+      }
+      button {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 12.5px;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      button:hover {
+        border-color: var(--accent);
+        background: #1f2738;
+      }
+      button.primary {
+        background: rgba(139, 124, 255, 0.22);
+        border-color: rgba(139, 124, 255, 0.55);
+        color: #ebe7ff;
+        font-weight: 600;
+      }
+      button.primary:hover {
+        background: rgba(139, 124, 255, 0.34);
+      }
+      .status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        font-size: 12.5px;
+      }
+      .metrics-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-weight: 600;
+        font-size: 12px;
+      }
+      .pill-ok {
+        background: var(--ok-bg);
+        color: var(--ok);
+        border: 1px solid rgba(63, 185, 80, 0.35);
+      }
+      .pill-err {
+        background: var(--err-bg);
+        color: var(--err);
+        border: 1px solid rgba(248, 81, 73, 0.35);
+      }
+      .pill-warn {
+        background: var(--warn-bg);
+        color: var(--warn);
+        border: 1px solid rgba(210, 153, 34, 0.35);
+      }
+      .metric-text {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .metric-text strong {
+        color: var(--text);
+      }
       main {
         flex: 1;
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 1px;
         background: var(--border);
+        min-height: 70vh;
       }
       .pane {
         background: var(--bg);
         display: flex;
         flex-direction: column;
-        min-height: 75vh;
+        min-width: 0;
+        min-height: 70vh;
       }
       .pane-head {
-        padding: 8px 14px;
+        padding: 8px 12px;
         background: var(--panel);
         border-bottom: 1px solid var(--border);
         font-size: 12px;
         color: var(--muted);
         display: flex;
         justify-content: space-between;
+        align-items: center;
+        gap: 8px;
       }
-      textarea, pre {
+      .pane-title {
+        color: var(--text);
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      textarea {
         flex: 1;
+        width: 100%;
         margin: 0;
-        padding: 16px;
+        padding: 14px;
         background: transparent;
         color: var(--text);
         border: none;
         outline: none;
         resize: none;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 13.5px;
+        font-size: 13px;
         line-height: 1.55;
         overflow: auto;
         white-space: pre;
+        tab-size: 2;
       }
-      .status-ok { color: var(--ok); }
-      .status-err { color: var(--err); }
-      @media (max-width: 820px) {
-        main { grid-template-columns: 1fr; }
+      .code-view {
+        flex: 1;
+        margin: 0;
+        padding: 10px 0;
+        overflow: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .code-line {
+        display: flex;
+        padding: 0 12px;
+        white-space: pre;
+        min-height: 20px;
+      }
+      .code-line.diff-line {
+        background: rgba(248, 81, 73, 0.16);
+      }
+      .code-line.match-tail {
+        opacity: 0.6;
+      }
+      .ln {
+        width: 34px;
+        flex: none;
+        user-select: none;
+        color: #546075;
+        text-align: right;
+        padding-right: 10px;
+      }
+      .code-text {
+        flex: 1;
+        white-space: pre;
+      }
+      .status-ok {
+        color: var(--ok);
+      }
+      .status-err {
+        color: var(--err);
+      }
+      .status-warn {
+        color: var(--warn);
+      }
+      @media (max-width: 960px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+        .pane {
+          min-height: 38vh;
+        }
       }
     </style>
   </head>
   <body>
     <header>
-      <div class="brand">
-        <span>moon_prettier Playground</span>
-        <span class="badge">Pure MoonBit · 98.5 KB WASM-GC</span>
+      <div class="top-row">
+        <div class="brand">
+          <span>moon_prettier Playground</span>
+          <span id="engineBadge" class="badge">正在加载运行时…</span>
+          <span id="sizeBadge" class="badge badge-size">产物体积对比加载中…</span>
+          <a href="https://github.com/breakneo/earn-moonbit-prettier" target="_blank" rel="noopener">GitHub 仓库</a>
+        </div>
+        <div class="controls">
+          <label>
+            语言
+            <select id="parser">
+              <option value="ts">TypeScript</option>
+              <option value="js">JavaScript</option>
+              <option value="json">JSON</option>
+              <option value="jsonc">JSONC (含注释)</option>
+              <option value="css">CSS3</option>
+              <option value="html">HTML5</option>
+              <option value="markdown">Markdown</option>
+            </select>
+          </label>
+          <label>
+            printWidth
+            <input id="printWidth" type="number" value="80" min="20" max="160" style="width: 62px" />
+          </label>
+          <label>
+            tabWidth
+            <input id="tabWidth" type="number" value="2" min="1" max="8" style="width: 50px" />
+          </label>
+          <label><input id="singleQuote" type="checkbox" /> singleQuote</label>
+          <label><input id="semi" type="checkbox" checked /> semi</label>
+          <label>
+            运行时
+            <select id="runtimeMode">
+              <option value="auto">自动 (优先 WASM-GC)</option>
+              <option value="wasm-gc">WASM-GC</option>
+              <option value="js">JS (ESM)</option>
+            </select>
+          </label>
+          <button id="copyBtn" type="button">复制输出</button>
+          <button id="resetBtn" type="button">重置示例</button>
+          <button id="suiteBtn" class="primary" type="button">一键校验全部 7 语言</button>
+        </div>
       </div>
-      <div class="controls">
-        <label>
-          语言
-          <select id="parser">
-            <option value="ts">TypeScript</option>
-            <option value="js">JavaScript</option>
-            <option value="json">JSON</option>
-            <option value="jsonc">JSONC</option>
-            <option value="css">CSS</option>
-            <option value="html">HTML</option>
-            <option value="markdown">Markdown</option>
-          </select>
-        </label>
-        <label>
-          printWidth
-          <input id="printWidth" type="number" value="80" min="20" max="160" style="width: 64px" />
-        </label>
-        <label>
-          tabWidth
-          <input id="tabWidth" type="number" value="2" min="1" max="8" style="width: 52px" />
-        </label>
-        <label><input id="singleQuote" type="checkbox" /> singleQuote</label>
-        <label><input id="semi" type="checkbox" checked /> semi</label>
+
+      <div class="status-bar">
+        <div class="metrics-group">
+          <span id="matchBadge" class="pill pill-warn">对比初始化中…</span>
+          <span id="timingSummary" class="metric-text">moon_prettier: - ms | Prettier 3.x: - ms</span>
+        </div>
+        <div class="metrics-group">
+          <span id="suiteResult" class="metric-text">点击「一键校验全部 7 语言」可现场核验 7/7 预设一致性</span>
+        </div>
       </div>
     </header>
+
     <main>
       <section class="pane">
         <div class="pane-head">
-          <span>输入源码</span>
+          <span class="pane-title">输入源码</span>
           <span id="inLen">0 chars</span>
         </div>
         <textarea id="input" spellcheck="false"></textarea>
       </section>
+
       <section class="pane">
         <div class="pane-head">
-          <span>moon_prettier 实时输出</span>
-          <span id="status" class="status-ok">Ready</span>
+          <span class="pane-title">moon_prettier 实时输出</span>
+          <span id="moonStatus" class="status-warn">Loading...</span>
         </div>
-        <pre id="output"></pre>
+        <div id="moonOutput" class="code-view"></div>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head">
+          <span id="prettierHead" class="pane-title">官方 Prettier 3.x 实时输出</span>
+          <span id="prettierStatus" class="status-warn">Loading...</span>
+        </div>
+        <div id="prettierOutput" class="code-view"></div>
       </section>
     </main>
 
     <script type="module">
-      import { format_code } from "../_build/js/release/build/wasm/wasm.js";
-
-      const SAMPLES = {
-        ts: `import {alpha,beta} from 'pkg';\nexport interface User{id:number;name?:string;}\nexport async function greet(user:User,verbose:boolean=false):Promise<string>{const label=verbose?"verbose":'short';return await formatLabel(user?.name??"anon",label);}`,
-        js: `const cfg={host:"localhost",port:8080,protocol:"https",timeoutMs:30000,retries:3};\nexport function run(items){return items.map((x)=>({id:x,ok:x>0?true:false}));}`,
-        json: `{"name":"moon_prettier","version":"0.1.0","targets":["wasm-gc","js","native"],"metrics":{"wasmKB":71.9,"matchRate":"100%"}}`,
-        jsonc: `// tsconfig example\n{\n  // MoonBit-generated output\n  "strict": true, // keep strict\n  "include": ["src", "tests",],\n}`,
-        css: `@import 'reset.css';\n.card>h1,.card>h2{COLOR:#222;margin:0   auto !important;--brand-Color:#0070f3}\n@media (min-width: 768px){.card{padding:24px;}}`,
-        html: `<!DOCTYPE HTML><html><head><META charset="UTF-8"><title>Demo</title></head><body><!-- hero --><div class="card" disabled><p>Hello <b>MoonBit</b></p></div></body></html>`,
-        markdown: `#   moon_prettier   ###\n\n\n* alpha\n* beta\n\n~~~ts\nconst ok = true;\n~~~\n\n***\n\n> Built in pure MoonBit.`,
-      };
+      import { PRESETS, mapPrettierParser } from "./presets.js";
 
       const elParser = document.getElementById("parser");
       const elWidth = document.getElementById("printWidth");
       const elTab = document.getElementById("tabWidth");
       const elQuote = document.getElementById("singleQuote");
       const elSemi = document.getElementById("semi");
+      const elRuntimeMode = document.getElementById("runtimeMode");
       const elInput = document.getElementById("input");
-      const elOutput = document.getElementById("output");
-      const elStatus = document.getElementById("status");
       const elInLen = document.getElementById("inLen");
+      const elMoonOutput = document.getElementById("moonOutput");
+      const elPrettierOutput = document.getElementById("prettierOutput");
+      const elMoonStatus = document.getElementById("moonStatus");
+      const elPrettierStatus = document.getElementById("prettierStatus");
+      const elPrettierHead = document.getElementById("prettierHead");
+      const elMatchBadge = document.getElementById("matchBadge");
+      const elTimingSummary = document.getElementById("timingSummary");
+      const elEngineBadge = document.getElementById("engineBadge");
+      const elSizeBadge = document.getElementById("sizeBadge");
+      const elSuiteResult = document.getElementById("suiteResult");
+      const elCopyBtn = document.getElementById("copyBtn");
+      const elResetBtn = document.getElementById("resetBtn");
+      const elSuiteBtn = document.getElementById("suiteBtn");
 
-      function runFormat() {
+      const state = {
+        paths: null,
+        meta: null,
+        wasmApi: null,
+        wasmError: "",
+        wasmBytesSize: 0,
+        jsApi: null,
+        prettier: null,
+        prettierPlugins: null,
+        prettierError: "",
+        lastMoonText: "",
+        runSeq: 0,
+      };
+
+      async function detectPaths() {
+        try {
+          const resp = await fetch("./assets/build-meta.json", { cache: "no-store" });
+          if (resp.ok) {
+            state.meta = await resp.json();
+            return {
+              mode: "dist",
+              wasmUrl: "./assets/moon_prettier.wasm",
+              jsUrl: "./assets/moon_prettier.js",
+              prettierBase: "./vendor/prettier",
+            };
+          }
+        } catch {
+          // fallback to repo-relative dev paths
+        }
+        return {
+          mode: "dev",
+          wasmUrl: "../_build/wasm-gc/release/build/wasm/wasm.wasm",
+          jsUrl: "../_build/js/release/build/wasm/wasm.js",
+          prettierBase: "../harness/node_modules/prettier",
+        };
+      }
+
+      async function loadMoonRuntimes(paths) {
+        // 1. Try native WASM-GC with JS String Builtins
+        try {
+          const wasmResp = await fetch(paths.wasmUrl);
+          if (!wasmResp.ok) throw new Error(`HTTP ${wasmResp.status}`);
+          const bytes = await wasmResp.arrayBuffer();
+          state.wasmBytesSize = bytes.byteLength;
+          const { instance } = await WebAssembly.instantiate(
+            bytes,
+            {},
+            { builtins: ["js-string"], importedStringConstants: "_" }
+          );
+          if (typeof instance.exports.format_code === "function") {
+            state.wasmApi = instance.exports;
+          } else {
+            state.wasmError = "missing format_code export";
+          }
+        } catch (err) {
+          state.wasmError = err?.message || String(err);
+        }
+
+        // 2. Always prepare JS (ESM) runtime for fallback and explicit comparison
+        try {
+          const jsMod = await import(paths.jsUrl);
+          state.jsApi = jsMod;
+        } catch (err) {
+          if (!state.wasmApi) {
+            elMoonStatus.className = "status-err";
+            elMoonStatus.textContent = `运行时加载失败: ${err?.message || err}`;
+          }
+        }
+
+        updateSizeAndEngineBadges();
+      }
+
+      async function loadPrettierRuntime(paths) {
+        try {
+          const standalone = await import(`${paths.prettierBase}/standalone.mjs`);
+          const pluginFiles = [
+            "babel.mjs",
+            "estree.mjs",
+            "typescript.mjs",
+            "postcss.mjs",
+            "html.mjs",
+            "markdown.mjs",
+          ];
+          const mods = await Promise.all(
+            pluginFiles.map((f) => import(`${paths.prettierBase}/plugins/${f}`))
+          );
+          state.prettier = standalone.default || standalone;
+          state.prettierPlugins = mods.map((m) => m.default || m);
+          const pv = state.meta?.prettierVersion || state.prettier?.version || "3.x";
+          elPrettierHead.textContent = `官方 Prettier ${pv} 实时输出`;
+        } catch (err) {
+          state.prettierError = err?.message || String(err);
+          elPrettierStatus.className = "status-err";
+          elPrettierStatus.textContent = `Prettier 加载失败: ${state.prettierError}`;
+        }
+      }
+
+      function getActiveMoonEngine() {
+        const wanted = elRuntimeMode.value;
+        if (wanted === "wasm-gc") {
+          if (state.wasmApi) return { kind: "wasm-gc", api: state.wasmApi, fallback: false };
+          return { kind: "js", api: state.jsApi, fallback: true };
+        }
+        if (wanted === "js") {
+          return { kind: "js", api: state.jsApi, fallback: false };
+        }
+        if (state.wasmApi) {
+          return { kind: "wasm-gc", api: state.wasmApi, fallback: false };
+        }
+        return { kind: "js", api: state.jsApi, fallback: Boolean(state.wasmError) };
+      }
+
+      function updateSizeAndEngineBadges() {
+        const active = getActiveMoonEngine();
+        const wasmKB = state.meta?.wasmKB ?? (state.wasmBytesSize ? (state.wasmBytesSize / 1024).toFixed(1) : "98.5");
+        const prettierMB = state.meta?.prettierVendorMB ?? "2.10";
+        const jsKB = state.meta?.jsKB ?? "584.9";
+
+        if (active.kind === "wasm-gc") {
+          elEngineBadge.textContent = `Pure MoonBit · ${wasmKB} KB WASM-GC (js-string builtins)`;
+        } else if (active.fallback) {
+          elEngineBadge.textContent = `Pure MoonBit · JS ESM (${jsKB} KB · 浏览器不支持 WASM-GC js-string 已降级)`;
+        } else {
+          elEngineBadge.textContent = `Pure MoonBit · JS (ESM · ${jsKB} KB)`;
+        }
+        elSizeBadge.textContent = `产物对比：${wasmKB} KB WASM-GC vs ${prettierMB} MB Prettier Standalone`;
+      }
+
+      function renderCodeLines(container, text, diffLineSet) {
+        container.textContent = "";
+        const lines = text.split("\n");
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < lines.length; i++) {
+          const row = document.createElement("div");
+          row.className = "code-line" + (diffLineSet.has(i) ? " diff-line" : "");
+          const ln = document.createElement("span");
+          ln.className = "ln";
+          ln.textContent = String(i + 1);
+          const code = document.createElement("span");
+          code.className = "code-text";
+          code.textContent = lines[i];
+          row.appendChild(ln);
+          row.appendChild(code);
+          frag.appendChild(row);
+        }
+        container.appendChild(frag);
+      }
+
+      function findDiffLines(a, b) {
+        const al = a.split("\n");
+        const bl = b.split("\n");
+        const maxLen = Math.max(al.length, bl.length);
+        const set = new Set();
+        let firstDiffLine = -1;
+        for (let i = 0; i < maxLen; i++) {
+          if (al[i] !== bl[i]) {
+            set.add(i);
+            if (firstDiffLine === -1) firstDiffLine = i + 1;
+          }
+        }
+        return { diffSet: set, firstDiffLine };
+      }
+
+      function readOptions() {
+        return {
+          parser: elParser.value,
+          printWidth: Number(elWidth.value) || 80,
+          tabWidth: Number(elTab.value) || 2,
+          singleQuote: elQuote.checked,
+          semi: elSemi.checked,
+        };
+      }
+
+      async function runCompare() {
+        const seq = ++state.runSeq;
+        updateSizeAndEngineBadges();
+
         const src = elInput.value;
         elInLen.textContent = `${src.length} chars`;
-        const t0 = performance.now();
-        const res = format_code(
-          src,
-          elParser.value,
-          Number(elWidth.value) || 80,
-          Number(elTab.value) || 2,
-          elQuote.checked,
-          elSemi.checked
-        );
-        const dt = (performance.now() - t0).toFixed(2);
-        if (res.startsWith("OK:")) {
-          elOutput.textContent = res.slice(3);
-          elStatus.className = "status-ok";
-          elStatus.textContent = `OK · ${dt} ms`;
+        const opts = readOptions();
+        const active = getActiveMoonEngine();
+
+        let moonOk = false;
+        let moonText = "";
+        let moonMs = 0;
+
+        if (!active.api) {
+          moonText = "moon_prettier 运行时尚未就绪。";
+          elMoonStatus.className = "status-err";
+          elMoonStatus.textContent = "Unavailable";
         } else {
-          elOutput.textContent = res.slice(4);
-          elStatus.className = "status-err";
-          elStatus.textContent = `SyntaxError · ${dt} ms`;
+          const t0 = performance.now();
+          const raw = active.api.format_code(
+            src,
+            opts.parser,
+            opts.printWidth,
+            opts.tabWidth,
+            opts.singleQuote,
+            opts.semi
+          );
+          moonMs = performance.now() - t0;
+          if (raw.startsWith("OK:")) {
+            moonOk = true;
+            moonText = raw.slice(3);
+            elMoonStatus.className = "status-ok";
+            elMoonStatus.textContent = `${active.kind.toUpperCase()} · ${moonMs.toFixed(2)} ms`;
+          } else {
+            moonText = raw.slice(4);
+            elMoonStatus.className = "status-err";
+            elMoonStatus.textContent = `${active.kind.toUpperCase()} SyntaxError · ${moonMs.toFixed(2)} ms`;
+          }
+        }
+        state.lastMoonText = moonText;
+
+        let prettierOk = false;
+        let prettierText = "";
+        let prettierMs = 0;
+
+        if (state.prettier && state.prettierPlugins) {
+          const t1 = performance.now();
+          try {
+            prettierText = await state.prettier.format(src, {
+              parser: mapPrettierParser(opts.parser),
+              plugins: state.prettierPlugins,
+              printWidth: opts.printWidth,
+              tabWidth: opts.tabWidth,
+              singleQuote: opts.singleQuote,
+              semi: opts.semi,
+              trailingComma: opts.parser === "jsonc" ? "none" : "es5",
+            });
+            prettierMs = performance.now() - t1;
+            prettierOk = true;
+          } catch (err) {
+            prettierMs = performance.now() - t1;
+            prettierText = err?.message || String(err);
+          }
+        } else {
+          prettierText = state.prettierError
+            ? `官方 Prettier 加载失败: ${state.prettierError}`
+            : "官方 Prettier 加载中…";
+        }
+
+        // Ignore stale async completions when user types fast
+        if (seq !== state.runSeq) return;
+
+        if (state.prettier) {
+          elPrettierStatus.className = prettierOk ? "status-ok" : "status-err";
+          elPrettierStatus.textContent = prettierOk
+            ? `OK · ${prettierMs.toFixed(2)} ms`
+            : `Error · ${prettierMs.toFixed(2)} ms`;
+        }
+
+        if (moonOk && prettierOk) {
+          if (moonText === prettierText) {
+            const emptySet = new Set();
+            renderCodeLines(elMoonOutput, moonText, emptySet);
+            renderCodeLines(elPrettierOutput, prettierText, emptySet);
+            elMatchBadge.className = "pill pill-ok";
+            elMatchBadge.textContent = "✓ 100% 逐字符一致 (Exact Prettier Match)";
+          } else {
+            const { diffSet, firstDiffLine } = findDiffLines(moonText, prettierText);
+            renderCodeLines(elMoonOutput, moonText, diffSet);
+            renderCodeLines(elPrettierOutput, prettierText, diffSet);
+            elMatchBadge.className = "pill pill-err";
+            elMatchBadge.textContent = `✗ 存在差异（首处位于第 ${firstDiffLine} 行）`;
+          }
+        } else {
+          const emptySet = new Set();
+          renderCodeLines(elMoonOutput, moonText, emptySet);
+          renderCodeLines(elPrettierOutput, prettierText, emptySet);
+          if (!moonOk && !prettierOk && state.prettier) {
+            elMatchBadge.className = "pill pill-warn";
+            elMatchBadge.textContent = "双方均报告语法错误（输入源码无效）";
+          } else {
+            elMatchBadge.className = "pill pill-err";
+            elMatchBadge.textContent = "等待完整对比结果";
+          }
+        }
+
+        const speedup = moonMs > 0 && prettierMs > 0 ? `${(prettierMs / moonMs).toFixed(2)}×` : "-";
+        elTimingSummary.innerHTML = "";
+        const s1 = document.createTextNode("moon_prettier (");
+        const b1 = document.createElement("strong");
+        b1.textContent = `${active.kind}`;
+        const s2 = document.createTextNode("): ");
+        const b2 = document.createElement("strong");
+        b2.textContent = `${moonMs.toFixed(2)} ms`;
+        const s3 = document.createTextNode("  |  Prettier 3.x: ");
+        const b3 = document.createElement("strong");
+        b3.textContent = `${prettierMs.toFixed(2)} ms`;
+        const s4 = document.createTextNode("  |  本次相对速度: ");
+        const b4 = document.createElement("strong");
+        b4.textContent = speedup;
+        elTimingSummary.append(s1, b1, s2, b2, s3, b3, s4, b4);
+      }
+
+      async function verifyAllSevenLanguages() {
+        const active = getActiveMoonEngine();
+        if (!active.api || !state.prettier || !state.prettierPlugins) {
+          elSuiteResult.textContent = "运行时尚未就绪，请稍候再试。";
+          return;
+        }
+        const langs = Object.keys(PRESETS);
+        let matched = 0;
+        let moonTotalMs = 0;
+        let prettierTotalMs = 0;
+        const failed = [];
+
+        elSuiteResult.textContent = `正在实跑校验 0/${langs.length}…`;
+        for (let i = 0; i < langs.length; i++) {
+          const p = langs[i];
+          const code = PRESETS[p];
+          const t0 = performance.now();
+          const mRes = active.api.format_code(code, p, 80, 2, false, true);
+          moonTotalMs += performance.now() - t0;
+
+          const t1 = performance.now();
+          const pRes = await state.prettier.format(code, {
+            parser: mapPrettierParser(p),
+            plugins: state.prettierPlugins,
+            printWidth: 80,
+            tabWidth: 2,
+            singleQuote: false,
+            semi: true,
+            trailingComma: p === "jsonc" ? "none" : "es5",
+          });
+          prettierTotalMs += performance.now() - t1;
+
+          if (mRes === "OK:" + pRes) {
+            matched++;
+          } else {
+            failed.push(p);
+          }
+          elSuiteResult.textContent = `正在实跑校验 ${i + 1}/${langs.length}…`;
+        }
+
+        const ratio = moonTotalMs > 0 ? (prettierTotalMs / moonTotalMs).toFixed(2) : "-";
+        if (matched === langs.length) {
+          elSuiteResult.className = "metric-text status-ok";
+          elSuiteResult.textContent = `✓ ${matched}/${langs.length} 预设 100% Exact Match（${active.kind}: ${moonTotalMs.toFixed(1)} ms vs Prettier: ${prettierTotalMs.toFixed(1)} ms，${ratio}×）`;
+        } else {
+          elSuiteResult.className = "metric-text status-err";
+          elSuiteResult.textContent = `✗ ${matched}/${langs.length} 通过，差异项：${failed.join(", ")}`;
         }
       }
 
       elParser.addEventListener("change", () => {
-        elInput.value = SAMPLES[elParser.value] || "";
-        runFormat();
+        elInput.value = PRESETS[elParser.value] || "";
+        runCompare();
       });
-      [elInput, elWidth, elTab, elQuote, elSemi].forEach((el) =>
-        el.addEventListener("input", runFormat)
+      [elInput, elWidth, elTab, elQuote, elSemi, elRuntimeMode].forEach((el) =>
+        el.addEventListener("input", runCompare)
       );
+      elResetBtn.addEventListener("click", () => {
+        elInput.value = PRESETS[elParser.value] || "";
+        runCompare();
+      });
+      elCopyBtn.addEventListener("click", async () => {
+        if (!state.lastMoonText) return;
+        try {
+          await navigator.clipboard.writeText(state.lastMoonText);
+          const orig = elCopyBtn.textContent;
+          elCopyBtn.textContent = "已复制";
+          setTimeout(() => {
+            elCopyBtn.textContent = orig;
+          }, 1200);
+        } catch {
+          elCopyBtn.textContent = "复制受限";
+        }
+      });
+      elSuiteBtn.addEventListener("click", verifyAllSevenLanguages);
 
-      elInput.value = SAMPLES.ts;
-      runFormat();
+      elInput.value = PRESETS.ts;
+      state.paths = await detectPaths();
+      await Promise.all([
+        loadMoonRuntimes(state.paths),
+        loadPrettierRuntime(state.paths),
+      ]);
+      await runCompare();
     </script>
   </body>
 </html>

@@ -2,5 +2,6 @@ _build/
 target/
 .mooncakes/
 harness/node_modules/
+playground/dist/
 .DS_Store
 *.log
