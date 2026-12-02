@@ -29,3 +29,28 @@ test "parse_css rejects unclosed block with error location" {
   let res = Ok(@css.parse_css(".broken { color: red;")) catch { e => Err(e) }
   assert_true(res is Err(_))
 }
+
+///|
+test "css preserves nested block comments and fails closed on inline comments" {
+  let nested =
+    #|/* top */
+    #|@media (min-width: 768px) {
+    #|  /* media note */
+    #|  .card {
+    #|    /* prop note */
+    #|    color: #222;
+    #|  }
+    #|}
+    #|
+  assert_eq(@css.format_css(nested), nested)
+
+  let val_inline = Ok(@css.format_css(".a { color: /* c */ red; }")) catch {
+    e => Err(e)
+  }
+  assert_true(val_inline is Err(_))
+
+  let sel_inline = Ok(@css.format_css(".a /* c */ > .b { color: red; }")) catch {
+    e => Err(e)
+  }
+  assert_true(sel_inline is Err(_))
+}

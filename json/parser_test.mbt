@@ -52,4 +52,12 @@ test "strict JSON rejects comments and trailing commas with exact position" {
   assert_true(res1 is Err(_))
   let res2 = Ok(@json.parse_json("// nope\n{}")) catch { e => Err(e) }
   assert_true(res2 is Err(_))
+  let res3 = Ok(@json.parse_json("{\"a\" /* keep */: 1}", jsonc=true)) catch {
+    e => Err(e)
+  }
+  assert_true(res3 is Err(_))
+  let res4 = Ok(@json.parse_json("{\"a\": /* keep */ 1}", jsonc=true)) catch {
+    e => Err(e)
+  }
+  assert_true(res4 is Err(_))
 }

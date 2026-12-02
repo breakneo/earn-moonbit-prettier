@@ -247,20 +247,35 @@ fn params_to_doc(params : Array[Param], opts : JsPrintOptions) -> @doc.Doc {
 }
 
 ///|
+fn render_stmt_list(stmts : Array[Stmt], opts : JsPrintOptions) -> @doc.Doc {
+  let parts : Array[@doc.Doc] = []
+  for i = 0; i < stmts.length(); i = i + 1 {
+    match stmts[i] {
+      TrailingCommentStmt(c) =>
+        if i > 0 {
+          parts.push(@doc.text(" " + c.raw))
+        } else {
+          parts.push(@doc.text(c.raw))
+        }
+      stmt => {
+        if i > 0 {
+          parts.push(@doc.hardline())
+        }
+        parts.push(stmt_to_doc(stmt, opts))
+      }
+    }
+  }
+  @doc.concat(parts)
+}
+
+///|
 fn block_to_doc(stmts : Array[Stmt], opts : JsPrintOptions) -> @doc.Doc {
   if stmts.is_empty() {
     return @doc.text("{}")
   }
-  let parts : Array[@doc.Doc] = []
-  for i = 0; i < stmts.length(); i = i + 1 {
-    if i > 0 {
-      parts.push(@doc.hardline())
-    }
-    parts.push(stmt_to_doc(stmts[i], opts))
-  }
   @doc.concat([
     @doc.text("{"),
-    @doc.indent(@doc.concat([@doc.hardline(), @doc.concat(parts)])),
+    @doc.indent(@doc.concat([@doc.hardline(), render_stmt_list(stmts, opts)])),
     @doc.hardline(),
     @doc.text("}"),
   ])
@@ -503,6 +518,7 @@ fn expr_to_doc(expr : Expr, opts : JsPrintOptions) -> @doc.Doc {
 fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
   match stmt {
     CommentStmt(c) => @doc.text(c.raw)
+    TrailingCommentStmt(c) => @doc.text(c.raw)
     ImportStmt(
       default_name~,
       namespace_name~,
@@ -838,13 +854,13 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
         if sc.body.is_empty() {
           case_docs.push(header)
         } else {
-          let body_parts : Array[@doc.Doc] = []
-          for j = 0; j < sc.body.length(); j = j + 1 {
-            body_parts.push(@doc.hardline())
-            body_parts.push(stmt_to_doc(sc.body[j], opts))
-          }
           case_docs.push(
-            @doc.concat([header, @doc.indent(@doc.concat(body_parts))]),
+            @doc.concat([
+              header,
+              @doc.indent(
+                @doc.concat([@doc.hardline(), render_stmt_list(sc.body, opts)]),
+              ),
+            ]),
           )
         }
       }
@@ -876,6 +892,7 @@ fn stmt_to_doc(stmt : Stmt, opts : JsPrintOptions) -> @doc.Doc {
           body_parts.push(@doc.hardline())
         }
         match members[i] {
+          CommentMember(c) => body_parts.push(@doc.text(c.raw))
           Field(is_static~, name=fname, type_ann~, init~) => {
             let fparts : Array[@doc.Doc] = []
             if is_static {
@@ -956,14 +973,7 @@ pub fn program_to_doc(
   prog : Program,
   opts~ : JsPrintOptions = JsPrintOptions::default(),
 ) -> @doc.Doc {
-  let parts : Array[@doc.Doc] = []
-  for i = 0; i < prog.stmts.length(); i = i + 1 {
-    if i > 0 {
-      parts.push(@doc.hardline())
-    }
-    parts.push(stmt_to_doc(prog.stmts[i], opts))
-  }
-  @doc.concat(parts)
+  render_stmt_list(prog.stmts, opts)
 }
 
 ///|

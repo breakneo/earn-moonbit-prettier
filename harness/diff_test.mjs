@@ -324,6 +324,80 @@ const cases = [
     parser: "html",
     code: "<ul>\n  <li>one</li>\n  <li>two</li>\n</ul>",
   },
+
+  // --- Phase 2+ Compatibility Contract: Nested + Comments + Wrapping (14 cases) ---
+  {
+    name: "jsonc: deep nested config with leading, trailing and dangling comments",
+    parser: "jsonc",
+    code: '// top comment\n{\n  // compiler section\n  "compilerOptions": {\n    "target": "ES2024", // target\n    "paths": ["src", "tests"]\n  },\n  // trailing array comment\n  "empty": [\n    // preserve me\n  ]\n}\n// eof\n',
+  },
+  {
+    name: "jsonc: nested wrapping with printWidth=42 and dangling comment",
+    parser: "jsonc",
+    code: '{\n  // tight width\n  "items": ["alpha", "beta", "gamma", "delta"],\n  "meta": {\n    "nested": [\n      // empty\n    ]\n  }\n}\n',
+    options: { printWidth: 42 },
+  },
+  {
+    name: "css: top-level comment, nested @media and block comments",
+    parser: "css",
+    code: "/* theme */\n@media (min-width: 768px) {\n  /* responsive card */\n  .card {\n    /* padding note */\n    padding: 16px;\n    color: #222;\n  }\n}\n",
+  },
+  {
+    name: "css: nested selectors with custom props and !important",
+    parser: "css",
+    code: "/* rules */\n.btn,.link{COLOR:#111;--Main-Bg:#fff;margin:0   auto !important}\n\n@media (max-width: 600px){.btn{width:100%}}\n",
+  },
+  {
+    name: "html: nested containers, comments, wrapped attributes and inline run",
+    parser: "html",
+    code: '<!doctype html><html><body><!-- header --><section class="hero-section extra-wide-class-one two three" id="hero" data-track="main"><p>Hello <strong>MoonBit</strong></p><input type="text" disabled /><br /></section></body></html>',
+  },
+  {
+    name: "html: embedded style comment and nested script formatting",
+    parser: "html",
+    code: '<!-- widget --><div><style>/* box */\n.box{color:red}</style><script>// init\nfunction boot(x){return x+1;}</script></div>',
+  },
+  {
+    name: "js: top-level, switch-case, and trailing line comments",
+    parser: "js",
+    code: "// file header\nfunction route(code) {\n  switch (code) {\n    case 200:\n      // fast path\n      return 'ok'; // hit\n    default:\n      return 'err';\n  }\n}\n",
+  },
+  {
+    name: "js: class with member comments and async trailing comment",
+    parser: "js",
+    code: "class Store {\n  // counter field\n  count = 0;\n  // async reader\n  async read() {\n    return await load(); // done\n  }\n}\n",
+  },
+  {
+    name: "js: try-catch-finally and post-if standalone comment",
+    parser: "js",
+    code: "function safeRun(ok) {\n  try {\n    // critical step\n    run();\n  } catch (err) {\n    log(err); // report\n  } finally {\n    cleanup();\n  }\n  if (ok) {\n    commit();\n  }\n  // after if block\n  return true;\n}\n",
+  },
+  {
+    name: "ts: nested object destructuring inside block with comments",
+    parser: "ts",
+    code: "export function init(cfg: Config): void {\n  // unpack nested config\n  const { host, port = 80, nested: { tls } } = cfg; // unpacked\n  connect(host, port, tls);\n}\n",
+  },
+  {
+    name: "js: nested try/for-of/if-else wrapping at printWidth=45",
+    parser: "js",
+    code: 'export async function syncAll(items,endpoint){for(const item of items){if(item.ready){await send(endpoint,item.id,item.payload);}else{skip(item.id);}}}',
+    options: { printWidth: 45 },
+  },
+  {
+    name: "ts: exported interface and typed class with comments",
+    parser: "ts",
+    code: "// domain contract\nexport interface Task {\n  id: number;\n  done: boolean;\n}\nexport class Queue {\n  // items buffer\n  size: number = 0;\n}\n",
+  },
+  {
+    name: "markdown: nested list splitting, code fence, hr and blockquote",
+    parser: "markdown",
+    code: "#  Contract Demo ###\n\n* json\n+ css\n\n~~~ts\nconst ok = true;\n~~~\n\n***\n\n> quoted note\n",
+  },
+  {
+    name: "markdown: headings, ordered list and paragraph normalization",
+    parser: "markdown",
+    code: "##   Section\n\n1. First item\n2. Second item\n\nParagraph text.\n",
+  },
 ];
 
 function mapPrettierParser(p) {
@@ -332,10 +406,79 @@ function mapPrettierParser(p) {
   return p;
 }
 
+function extractComments(source, parser) {
+  const comments = [];
+  if (parser === "json" || parser === "markdown") return comments;
+  if (parser === "html") {
+    let i = 0;
+    while (i < source.length) {
+      if (source.startsWith("<!--", i)) {
+        const end = source.indexOf("-->", i + 4);
+        if (end === -1) break;
+        comments.push(source.slice(i, end + 3));
+        i = end + 3;
+      } else if (source.slice(i, i + 7).toLowerCase() === "<style>") {
+        const end = source.toLowerCase().indexOf("</style>", i + 7);
+        if (end === -1) break;
+        comments.push(...extractComments(source.slice(i + 7, end), "css"));
+        i = end + 8;
+      } else if (source.slice(i, i + 8).toLowerCase() === "<script>") {
+        const end = source.toLowerCase().indexOf("</script>", i + 8);
+        if (end === -1) break;
+        comments.push(...extractComments(source.slice(i + 8, end), "js"));
+        i = end + 9;
+      } else {
+        i++;
+      }
+    }
+    return comments;
+  }
+
+  // Scanner for jsonc / css / js / ts that skips quoted & template strings
+  let i = 0;
+  let quote = null;
+  while (i < source.length) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || (parser !== "css" && parser !== "jsonc" && ch === "`")) {
+      quote = ch;
+      i++;
+      continue;
+    }
+    if (parser !== "css" && ch === "/" && source[i + 1] === "/") {
+      const nl = source.indexOf("\n", i + 2);
+      const end = nl === -1 ? source.length : nl;
+      comments.push(source.slice(i, end));
+      i = end;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      if (end === -1) break;
+      comments.push(source.slice(i, end + 2));
+      i = end + 2;
+      continue;
+    }
+    i++;
+  }
+  return comments;
+}
+
 let exactMatches = 0;
 let idempotentPass = 0;
 let nativeParityPass = 0;
 let wasmParityPass = 0;
+let semanticPass = 0;
+let semanticTotal = 0;
+let commentPass = 0;
 const diffs = [];
 
 for (const tc of cases) {
@@ -407,6 +550,31 @@ for (const tc of cases) {
     });
   }
 
+  // Semantic check for JSON
+  if (tc.parser === "json") {
+    semanticTotal++;
+    const inNorm = JSON.stringify(JSON.parse(tc.code));
+    const outNorm = JSON.stringify(JSON.parse(actual));
+    if (inNorm === outNorm) {
+      semanticPass++;
+    } else {
+      diffs.push({ name: `${tc.name} [JSON_SEMANTIC]`, expected: inNorm, actual: outNorm });
+    }
+  }
+
+  // Zero-comment-loss invariant check
+  const inComments = extractComments(tc.code, tc.parser);
+  const outComments = extractComments(actual, tc.parser);
+  if (JSON.stringify(inComments) === JSON.stringify(outComments)) {
+    commentPass++;
+  } else {
+    diffs.push({
+      name: `${tc.name} [COMMENT_INVARIANT]`,
+      expected: JSON.stringify(inComments),
+      actual: JSON.stringify(outComments),
+    });
+  }
+
   if (actual === expected) {
     exactMatches++;
   } else {
@@ -422,6 +590,8 @@ console.log(
 console.log(`Idempotency pass   : ${idempotentPass}/${cases.length}`);
 console.log(`Native==JS parity  : ${nativeParityPass}/${cases.length}`);
 console.log(`WASM-GC==JS parity : ${wasmParityPass}/${cases.length}`);
+console.log(`JSON semantic eq   : ${semanticPass}/${semanticTotal}`);
+console.log(`Comment zero-loss  : ${commentPass}/${cases.length}`);
 
 if (diffs.length > 0) {
   console.log(`\n--- Differences detected (${diffs.length}) ---`);

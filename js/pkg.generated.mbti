@@ -24,6 +24,7 @@ pub impl Show for JsParseError
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum ClassMember {
+  CommentMember(JsComment)
   Field(is_static~ : Bool, name~ : String, type_ann~ : String?, init~ : Expr?)
   Method(is_async~ : Bool, is_static~ : Bool, kind~ : String, name~ : String, params~ : Array[Param], return_type~ : String?, body~ : Array[Stmt])
 }
@@ -107,6 +108,7 @@ pub(all) struct Program {
 #derive(Eq, @debug.Debug)
 pub(all) enum Stmt {
   CommentStmt(JsComment)
+  TrailingCommentStmt(JsComment)
   ImportStmt(default_name~ : String?, namespace_name~ : String?, named~ : Array[String], source_raw~ : String, source_quote~ : Char)
   ExportDefault(Expr)
   ExportNamed(Stmt)

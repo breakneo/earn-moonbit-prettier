@@ -78,14 +78,16 @@ jobs:
         working-directory: harness
         run: npm ci
 
-      - name: Run Prettier differential tests & benchmarks
+      - name: Run Prettier differential tests, fail-closed gate & benchmarks
         shell: bash
         run: |
           set -o pipefail
           {
-            echo "### Differential Test & Benchmark Report"
+            echo "### Differential Test, Fail-Closed Gate & Benchmark Report"
             echo '```text'
             (cd harness && npm run diff) | tee /tmp/diff.log
+            echo ""
+            (cd harness && npm run gate) | tee /tmp/gate.log
             echo ""
             (cd harness && npm run bench) | tee /tmp/bench.log
             echo '```'

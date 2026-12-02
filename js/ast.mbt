@@ -66,9 +66,10 @@ pub(all) struct InterfaceField {
 }
 
 ///|
-/// Class 成员 AST（字段与方法）
+/// Class 成员 AST（字段、方法与独立注释）
 #derive(Debug, Eq)
 pub(all) enum ClassMember {
+  CommentMember(JsComment)
   Field(is_static~ : Bool, name~ : String, type_ann~ : String?, init~ : Expr?)
   Method(
     is_async~ : Bool,
@@ -94,6 +95,7 @@ pub(all) struct SwitchCase {
 #derive(Debug, Eq)
 pub(all) enum Stmt {
   CommentStmt(JsComment)
+  TrailingCommentStmt(JsComment)
   ImportStmt(
     default_name~ : String?,
     namespace_name~ : String?,

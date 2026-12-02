@@ -56,7 +56,9 @@ fn print_help() -> Unit {
   )
   println("  --write, -w                               Format file in-place")
   println("  --version, -v                             Print version")
-  println("  --help, -h                                Print this help")
+  println(
+    "  --help, -h                                Print this help (exit: 0=ok, 1=style diff, 2=error)",
+  )
 }
 
 ///|
@@ -163,7 +165,7 @@ async fn main {
   let formatted = @prettier.format_by_name(source, lang_hint, options=opts) catch {
     err => {
       println(err.to_string())
-      @env.exit(1)
+      @env.exit(2)
     }
   }
 

@@ -320,10 +320,12 @@ fn CssParser::parse_at_rule(self : CssParser) -> CssNode raise CssParseError {
       None => break
       Some('"') => self.read_quoted('"', params_sb)
       Some('\'') => self.read_quoted('\'', params_sb)
-      Some('/') if self.peek_next() == Some('*') => {
-        let _ = self.read_comment()
-        params_sb.write_char(' ')
-      }
+      Some('/') if self.peek_next() == Some('*') =>
+        raise CssParseError(
+          message="Unsupported inline comment inside selector/declaration value (fail-closed to preserve comments)",
+          line=self.line,
+          column=self.col,
+        )
       Some('(') => {
         paren = paren + 1
         let _ = self.advance()
@@ -397,10 +399,12 @@ fn CssParser::parse_block_items(
             None => break
             Some('"') => self.read_quoted('"', buf)
             Some('\'') => self.read_quoted('\'', buf)
-            Some('/') if self.peek_next() == Some('*') => {
-              let _ = self.read_comment()
-              buf.write_char(' ')
-            }
+            Some('/') if self.peek_next() == Some('*') =>
+              raise CssParseError(
+                message="Unsupported inline comment inside selector/declaration value (fail-closed to preserve comments)",
+                line=self.line,
+                column=self.col,
+              )
             Some('(') => {
               paren = paren + 1
               let _ = self.advance()
@@ -474,10 +478,12 @@ pub fn parse_css(source : String) -> Stylesheet raise CssParseError {
             None => break
             Some('"') => parser.read_quoted('"', sel_sb)
             Some('\'') => parser.read_quoted('\'', sel_sb)
-            Some('/') if parser.peek_next() == Some('*') => {
-              let _ = parser.read_comment()
-              sel_sb.write_char(' ')
-            }
+            Some('/') if parser.peek_next() == Some('*') =>
+              raise CssParseError(
+                message="Unsupported inline comment inside selector/declaration value (fail-closed to preserve comments)",
+                line=parser.line,
+                column=parser.col,
+              )
             Some('(') => {
               paren = paren + 1
               let _ = parser.advance()

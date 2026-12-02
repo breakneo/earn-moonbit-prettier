@@ -4,17 +4,19 @@
 
 ## 1. 差分测试闭环与实测捕获的 7 类缺陷
 
-使用 `harness/diff_test.mjs` 以官方 `prettier@3.x` 作为参考预言机（Oracle），覆盖 JSON、JSONC、CSS、HTML5、JavaScript、TypeScript 与 Markdown 共 **58 组**跨选项测试用例，同时校验：
+使用 `harness/diff_test.mjs` 与 `harness/fail_closed_test.mjs` 以官方 `prettier@3.10.1` 作为参考预言机（Oracle），覆盖 JSON（RFC 8259）、JSONC、CSS3、HTML5、JavaScript/TypeScript 与 Markdown 共 **72 组**正向复杂测试 + **12 组** Fail-Closed 拒绝测试，校验详细兼容契约（[docs/COMPATIBILITY_CONTRACT.md](COMPATIBILITY_CONTRACT.md)）：
 1. **Exact Prettier Match**：`moon_prettier` 输出与 `prettier.format()` 逐字符一致；
 2. **Idempotency**：`format(format(x)) === format(x)`；
-3. **Cross-Target Parity**：Native CLI（`native`）、JS 产物（`js`）与 WASM-GC 产物（`wasm-gc`，含 JS String Builtins）三端输出完全一致。
+3. **Cross-Target Parity**：Native CLI（`native`）、JS 产物（`js`）与 WASM-GC 产物（`wasm-gc`，含 JS String Builtins）三端输出完全一致；
+4. **语义等价与零注释丢失 + Fail-Closed 门禁**：JSON `JSON.parse` 结构等价（9/9）、72/72 全量零注释丢失；12 组超界/内联注释输入三端一致 Reject（CLI 退出码 `2`，`--write` 原文件零篡改）。
 
-### Phase 1 与 Phase 2 验证汇总
+### Phase 1、Phase 2 与契约加固验证汇总
 
-| 阶段 | 用例规模 | 首轮捕获 | 修复后 Exact Match | Idempotency | Native == JS == WASM-GC | `moon test` |
+| 阶段 | 用例规模 | Exact Match | Idempotency | Native == JS == WASM-GC | 语义/注释不变量 & Fail-Closed | `moon test` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Phase 1（基础 4 语言） | 31 组 | 21 / 31 (67.7%) | **31 / 31 (100.0%)** | 31 / 31 | 31 / 31 | 25 / 25 |
-| Phase 2（扩展 JS/TS + HTML5） | **58 组** | 56 / 58 (96.6%) | **58 / 58 (100.0%)** | **58 / 58** | **58 / 58** | **30 / 30 全绿** |
+| Phase 1（基础 4 语言） | 31 组 | **31 / 31 (100.0%)** | 31 / 31 | 31 / 31 | — | 25 / 25 |
+| Phase 2（扩展 JS/TS + HTML5） | 58 组 | **58 / 58 (100.0%)** | 58 / 58 | 58 / 58 | — | 30 / 30 |
+| Phase 2+（Fail-Closed & 契约加固） | **72 + 12 组** | **72 / 72 (100.0%)** | **72 / 72** | **72 / 72** | **9/9 JSON + 72/72 零丢注释 + 12/12 拒识 + 4/4 CLI 门禁** | **33 / 33 全绿** |
 
 ### Harness 实测捕获并修复的 7 类真实行为差异
 
@@ -32,18 +34,18 @@
 
 | 基准场景 | 输入大小 | 轮次 | Official Prettier | `moon_prettier` (JS) | `moon_prettier` (WASM-GC) | WASM-GC 加速比 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| JSON（60 个对象） | 4,659 B | 60 | 304.6 ms | 107.0 ms (2.85×) | **29.9 ms** | **10.20×** |
-| CSS（50 条多选择器规则） | 5,429 B | 60 | 944.8 ms | 116.0 ms (8.14×) | **63.9 ms** | **14.79×** |
-| HTML（40 组嵌套卡片） | 5,211 B | 60 | 775.6 ms | 106.4 ms (7.29×) | **61.0 ms** | **12.72×** |
-| JS（40 个函数） | 5,220 B | 60 | 449.2 ms | 125.6 ms (3.58×) | **38.0 ms** | **11.83×** |
+| JSON（60 个对象） | 4,659 B | 60 | 104.1 ms | 37.4 ms (2.78×) | **17.5 ms** | **5.94×** |
+| CSS（50 条多选择器规则） | 5,429 B | 60 | 425.0 ms | 50.4 ms (8.44×) | **27.1 ms** | **15.71×** |
+| HTML（40 组嵌套卡片） | 5,211 B | 60 | 227.3 ms | 43.6 ms (5.21×) | **23.5 ms** | **9.65×** |
+| JS（40 个函数） | 5,220 B | 60 | 153.2 ms | 54.4 ms (2.81×) | **22.4 ms** | **6.84×** |
 
 ### 多目标发布产物体积实测
 
 | 目标产物 | 文件路径 | 实测大小 |
 | :--- | :--- | :---: |
-| **WASM-GC（含 JS String Builtins）** | `_build/wasm-gc/release/build/wasm/wasm.wasm` | **98.5 KB** |
-| **JS (ESM)** | `_build/js/release/build/wasm/wasm.js` | **584.9 KB** |
-| **Native CLI（零 C FFI）** | `_build/native/release/build/cmd/main/main.exe` | **926.7 KB** |
+| **WASM-GC（含 JS String Builtins）** | `_build/wasm-gc/release/build/wasm/wasm.wasm` | **101.4 KB** |
+| **JS (ESM)** | `_build/js/release/build/wasm/wasm.js` | **600.1 KB** |
+| **Native CLI（零 C FFI）** | `_build/native/release/build/cmd/main/main.exe` | **943.5 KB** |
 | **对比基准：Prettier Standalone + 6 语言插件** | `playground/dist/vendor/prettier/` | **2.06 MB** |
 
 ## 3. 复现命令与发包预检
@@ -55,7 +57,7 @@ moon check --deny-warn --target js
 moon check --deny-warn --target native
 moon test --target wasm-gc && moon test --target js && moon test --target native
 moon build --release --target wasm-gc && moon build --release --target js && moon build --release --target native
-(cd harness && npm ci && npm run diff && npm run bench)
+(cd harness && npm ci && npm run diff && npm run gate && npm run bench)
 node playground/build_site.mjs && node playground/verify_site.mjs
 moon package --list
 ```
