@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "diff": "node diff_test.mjs",
+    "gate": "node fail_closed_test.mjs",
     "bench": "node benchmark.mjs"
   },
   "devDependencies": {
