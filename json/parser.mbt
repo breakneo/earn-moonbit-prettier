@@ -630,7 +630,15 @@ fn Parser::parse_object(
           column=key_tok.column,
         )
     }
-    let _ = self.collect_comments()
+    match self.peek().kind {
+      CommentTok(_) =>
+        raise JsonParseError(
+          message="Unsupported inline comment between object key and value (fail-closed to preserve comments)",
+          line=self.peek().line,
+          column=self.peek().column,
+        )
+      _ => ()
+    }
     let colon_tok = self.peek()
     if colon_tok.kind != Colon {
       raise JsonParseError(
@@ -640,7 +648,15 @@ fn Parser::parse_object(
       )
     }
     let _ = self.advance()
-    let _ = self.collect_comments()
+    match self.peek().kind {
+      CommentTok(_) =>
+        raise JsonParseError(
+          message="Unsupported inline comment between object key and value (fail-closed to preserve comments)",
+          line=self.peek().line,
+          column=self.peek().column,
+        )
+      _ => ()
+    }
     let (val, val_end_line) = self.parse_value()
     let mut trailing = self.take_same_line_comment(val_end_line)
     let before_comma = self.collect_comments()

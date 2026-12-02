@@ -10,26 +10,96 @@ fn JsParser::peek(self : JsParser) -> Tok {
 }
 
 ///|
-fn JsParser::peek_non_comment(self : JsParser) -> Tok {
-  let mut i = self.idx
-  while i < self.tokens.length() {
-    match self.tokens[i].kind {
-      Comment(_) => i = i + 1
-      _ => return self.tokens[i]
+fn count_newlines(s : String) -> Int32 {
+  let mut n = 0
+  for c in s {
+    if c == '\n' {
+      n = n + 1
     }
   }
-  self.tokens[self.tokens.length() - 1]
+  n
 }
 
 ///|
-fn JsParser::skip_comments(self : JsParser) -> Unit {
-  while true {
-    match self.peek().kind {
-      Comment(_) => {
-        let _ = self.advance()
+fn JsParser::prev_token_end_line(self : JsParser) -> Int32 {
+  if self.idx <= 0 {
+    return 0
+  }
+  let t = self.tokens[self.idx - 1]
+  match t.kind {
+    Template(raw) => t.line + count_newlines(raw)
+    Comment(c) =>
+      if c.is_line {
+        c.line
+      } else {
+        c.line + count_newlines(c.raw)
       }
-      _ => break
+    _ => t.line
+  }
+}
+
+///|
+fn JsParser::reject_inline_comment(self : JsParser) -> Unit raise JsParseError {
+  match self.peek().kind {
+    Comment(_) =>
+      raise JsParseError(
+        message="Unsupported inline comment position (fail-closed to preserve comments)",
+        line=self.peek().line,
+        column=self.peek().col,
+      )
+    _ => ()
+  }
+}
+
+///|
+fn JsParser::ensure_standalone_block_comment(
+  self : JsParser,
+  tok : Tok,
+  c : JsComment,
+) -> Unit raise JsParseError {
+  if !c.is_line {
+    let nxt = self.peek()
+    let end_line = c.line + count_newlines(c.raw)
+    if nxt.kind != Eof && nxt.kind != RBrace && nxt.line <= end_line {
+      raise JsParseError(
+        message="Unsupported inline block comment before trailing tokens on same line (fail-closed to preserve comments)",
+        line=tok.line,
+        column=tok.col,
+      )
     }
+  }
+}
+
+///|
+fn JsParser::consume_trailing_comment(
+  self : JsParser,
+  prev_end_line : Int32,
+) -> JsComment? raise JsParseError {
+  let tok = self.peek()
+  match tok.kind {
+    Comment(c) if c.line == prev_end_line => {
+      let _ = self.advance()
+      self.ensure_standalone_block_comment(tok, c)
+      Some(c)
+    }
+    _ => None
+  }
+}
+
+///|
+fn JsParser::push_stmt_with_trailing(
+  self : JsParser,
+  out : Array[Stmt],
+  stmt : Stmt,
+) -> Unit raise JsParseError {
+  out.push(stmt)
+  match stmt {
+    CommentStmt(_) | TrailingCommentStmt(_) => ()
+    _ =>
+      match self.consume_trailing_comment(self.prev_token_end_line()) {
+        Some(c) => out.push(TrailingCommentStmt(c))
+        None => ()
+      }
   }
 }
 
@@ -48,7 +118,7 @@ fn JsParser::expect(
   expected : TokKind,
   label : String,
 ) -> Unit raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   let tok = self.peek()
   if tok.kind != expected {
     raise JsParseError(
@@ -62,7 +132,6 @@ fn JsParser::expect(
 
 ///|
 fn JsParser::eat_semi(self : JsParser) -> Unit {
-  self.skip_comments()
   if self.peek().kind == Semi {
     let _ = self.advance()
   }
@@ -70,7 +139,7 @@ fn JsParser::eat_semi(self : JsParser) -> Unit {
 
 ///|
 fn JsParser::expect_ident(self : JsParser) -> String raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   let tok = self.peek()
   match tok.kind {
     Ident(name) => {
@@ -92,7 +161,7 @@ fn JsParser::parse_type_annotation(
   self : JsParser,
   stop_on_eq : Bool,
 ) -> String raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   let sb = StringBuilder::StringBuilder()
   let mut angle = 0
   let mut paren = 0
@@ -108,9 +177,12 @@ fn JsParser::parse_type_annotation(
       LBrace if at_top && sb.to_string().length() > 0 => break
       Arrow if at_top => break
       Op("=") if at_top && stop_on_eq => break
-      Comment(_) => {
-        let _ = self.advance()
-      }
+      Comment(_) =>
+        raise JsParseError(
+          message="Unsupported inline comment in type annotation (fail-closed to preserve comments)",
+          line=tok.line,
+          column=tok.col,
+        )
       Ident(w) => {
         let _ = self.advance()
         if prev_is_word {
@@ -245,7 +317,7 @@ fn JsParser::parse_type_annotation(
 fn JsParser::parse_binding_pattern(
   self : JsParser,
 ) -> String raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   match self.peek().kind {
     Ident(name) => {
       let _ = self.advance()
@@ -255,7 +327,7 @@ fn JsParser::parse_binding_pattern(
       let _ = self.advance()
       let items : Array[String] = []
       while true {
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == RBrace {
           let _ = self.advance()
           break
@@ -265,11 +337,11 @@ fn JsParser::parse_binding_pattern(
           items.push("..." + self.parse_binding_pattern())
         } else {
           let key = self.expect_ident()
-          self.skip_comments()
+          self.reject_inline_comment()
           if self.peek().kind == Colon {
             let _ = self.advance()
             let sub = self.parse_binding_pattern()
-            self.skip_comments()
+            self.reject_inline_comment()
             if self.peek().kind == Op("=") {
               let _ = self.advance()
               let def_doc = expr_to_doc(
@@ -291,7 +363,7 @@ fn JsParser::parse_binding_pattern(
             items.push(key)
           }
         }
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == Comma {
           let _ = self.advance()
         } else {
@@ -309,7 +381,7 @@ fn JsParser::parse_binding_pattern(
       let _ = self.advance()
       let items : Array[String] = []
       while true {
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == RBracket {
           let _ = self.advance()
           break
@@ -324,7 +396,7 @@ fn JsParser::parse_binding_pattern(
           items.push("..." + self.parse_binding_pattern())
         } else {
           let sub = self.parse_binding_pattern()
-          self.skip_comments()
+          self.reject_inline_comment()
           if self.peek().kind == Op("=") {
             let _ = self.advance()
             let def_doc = expr_to_doc(
@@ -336,7 +408,7 @@ fn JsParser::parse_binding_pattern(
             items.push(sub)
           }
         }
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == Comma {
           let _ = self.advance()
         } else {
@@ -360,7 +432,7 @@ fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
   self.expect(LParen, "'('")
   let params : Array[Param] = []
   while true {
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == RParen {
       let _ = self.advance()
       break
@@ -371,7 +443,7 @@ fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
     } else {
       self.parse_binding_pattern()
     }
-    self.skip_comments()
+    self.reject_inline_comment()
     let mut final_name = name
     if self.peek().kind == Question {
       let _ = self.advance()
@@ -383,7 +455,7 @@ fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
     } else {
       None
     }
-    self.skip_comments()
+    self.reject_inline_comment()
     let default_val = if self.peek().kind == Op("=") {
       let _ = self.advance()
       Some(self.parse_expr())
@@ -391,7 +463,7 @@ fn JsParser::parse_params(self : JsParser) -> Array[Param] raise JsParseError {
       None
     }
     params.push({ name: final_name, type_ann, default_val, })
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == Comma {
       let _ = self.advance()
     } else {
@@ -407,7 +479,6 @@ fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
   self.expect(LBrace, "'{'")
   let stmts : Array[Stmt] = []
   while true {
-    self.skip_comments()
     match self.peek().kind {
       RBrace => {
         let _ = self.advance()
@@ -422,7 +493,10 @@ fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
           line=self.peek().line,
           column=self.peek().col,
         )
-      _ => stmts.push(self.parse_stmt())
+      _ => {
+        let stmt = self.parse_stmt()
+        self.push_stmt_with_trailing(stmts, stmt)
+      }
     }
   }
   stmts
@@ -432,7 +506,7 @@ fn JsParser::parse_block(self : JsParser) -> Array[Stmt] raise JsParseError {
 fn JsParser::parse_body_or_single(
   self : JsParser,
 ) -> (Array[Stmt], Bool) raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.peek().kind == LBrace {
     (self.parse_block(), true)
   } else {
@@ -492,7 +566,7 @@ fn JsParser::parse_var_decl_no_semi(self : JsParser) -> Stmt raise JsParseError 
 ///|
 fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
   let _ = self.advance() // 'for'
-  self.skip_comments()
+  self.reject_inline_comment()
   let is_await = if self.peek().kind == Ident("await") {
     let _ = self.advance()
     true
@@ -500,7 +574,7 @@ fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
     false
   }
   self.expect(LParen, "'('")
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.is_for_of_or_in_ahead() {
     let kind = match self.peek().kind {
       Ident("const") | Ident("let") | Ident("var") =>
@@ -511,7 +585,7 @@ fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
       _ => ""
     }
     let var_name = self.parse_binding_pattern()
-    self.skip_comments()
+    self.reject_inline_comment()
     let is_of = match self.peek().kind {
       Ident("of") => {
         let _ = self.advance()
@@ -543,14 +617,14 @@ fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
       }
     }
     self.expect(Semi, "';' in for header")
-    self.skip_comments()
+    self.reject_inline_comment()
     let cond : Expr? = if self.peek().kind == Semi {
       None
     } else {
       Some(self.parse_expr())
     }
     self.expect(Semi, "';' in for header")
-    self.skip_comments()
+    self.reject_inline_comment()
     let update : Expr? = if self.peek().kind == RParen {
       None
     } else {
@@ -566,12 +640,11 @@ fn JsParser::parse_for_stmt(self : JsParser) -> Stmt raise JsParseError {
 fn JsParser::parse_try_stmt(self : JsParser) -> Stmt raise JsParseError {
   let _ = self.advance() // 'try'
   let try_body = self.parse_block()
-  self.skip_comments()
   let mut catch_param : String? = None
   let mut catch_body : Array[Stmt]? = None
   if self.peek().kind == Ident("catch") {
     let _ = self.advance()
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == LParen {
       let _ = self.advance()
       catch_param = Some(self.parse_binding_pattern())
@@ -579,7 +652,6 @@ fn JsParser::parse_try_stmt(self : JsParser) -> Stmt raise JsParseError {
     }
     catch_body = Some(self.parse_block())
   }
-  self.skip_comments()
   let finally_body : Array[Stmt]? = if self.peek().kind == Ident("finally") {
     let _ = self.advance()
     Some(self.parse_block())
@@ -598,7 +670,7 @@ fn JsParser::parse_switch_stmt(self : JsParser) -> Stmt raise JsParseError {
   self.expect(LBrace, "'{'")
   let cases : Array[SwitchCase] = []
   while true {
-    self.skip_comments()
+    self.reject_inline_comment()
     match self.peek().kind {
       RBrace => {
         let _ = self.advance()
@@ -610,13 +682,15 @@ fn JsParser::parse_switch_stmt(self : JsParser) -> Stmt raise JsParseError {
         self.expect(Colon, "':' after case expression")
         let body : Array[Stmt] = []
         while true {
-          self.skip_comments()
           match self.peek().kind {
             RBrace | Eof | Ident("case") | Ident("default") => break
             Semi => {
               let _ = self.advance()
             }
-            _ => body.push(self.parse_stmt())
+            _ => {
+              let stmt = self.parse_stmt()
+              self.push_stmt_with_trailing(body, stmt)
+            }
           }
         }
         cases.push({ test_expr, body, })
@@ -626,13 +700,15 @@ fn JsParser::parse_switch_stmt(self : JsParser) -> Stmt raise JsParseError {
         self.expect(Colon, "':' after default")
         let body : Array[Stmt] = []
         while true {
-          self.skip_comments()
           match self.peek().kind {
             RBrace | Eof | Ident("case") | Ident("default") => break
             Semi => {
               let _ = self.advance()
             }
-            _ => body.push(self.parse_stmt())
+            _ => {
+              let stmt = self.parse_stmt()
+              self.push_stmt_with_trailing(body, stmt)
+            }
           }
         }
         cases.push({ test_expr: None, body, })
@@ -708,7 +784,7 @@ fn JsParser::is_arrow_fn_ahead(self : JsParser) -> Bool {
 
 ///|
 fn JsParser::parse_arrow_fn(self : JsParser) -> Expr raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   let is_async = if self.peek().kind == Ident("async") {
     let _ = self.advance()
     true
@@ -735,7 +811,7 @@ fn JsParser::parse_arrow_fn(self : JsParser) -> Expr raise JsParseError {
     None
   }
   self.expect(Arrow, "'=>'")
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.peek().kind == LBrace {
     let body = self.parse_block()
     ArrowFn(
@@ -762,7 +838,7 @@ fn JsParser::parse_args(self : JsParser) -> Array[Expr] raise JsParseError {
   self.expect(LParen, "'('")
   let args : Array[Expr] = []
   while true {
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == RParen {
       let _ = self.advance()
       break
@@ -773,7 +849,7 @@ fn JsParser::parse_args(self : JsParser) -> Array[Expr] raise JsParseError {
     } else {
       args.push(self.parse_expr())
     }
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == Comma {
       let _ = self.advance()
     } else {
@@ -786,7 +862,7 @@ fn JsParser::parse_args(self : JsParser) -> Array[Expr] raise JsParseError {
 
 ///|
 fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.is_arrow_fn_ahead() {
     return self.parse_arrow_fn()
   }
@@ -836,7 +912,7 @@ fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
       let _ = self.advance()
       let items : Array[Expr] = []
       while true {
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == RBracket {
           let _ = self.advance()
           break
@@ -847,7 +923,7 @@ fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
         } else {
           items.push(self.parse_expr())
         }
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == Comma {
           let _ = self.advance()
         } else {
@@ -861,7 +937,7 @@ fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
       let _ = self.advance()
       let props : Array[ObjectProp] = []
       while true {
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == RBrace {
           let _ = self.advance()
           break
@@ -891,7 +967,7 @@ fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
                 column=ktok.col,
               )
           }
-          self.skip_comments()
+          self.reject_inline_comment()
           if self.peek().kind == Colon {
             let _ = self.advance()
             let val = self.parse_expr()
@@ -908,7 +984,7 @@ fn JsParser::parse_primary(self : JsParser) -> Expr raise JsParseError {
             )
           }
         }
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == Comma {
           let _ = self.advance()
         } else {
@@ -988,7 +1064,7 @@ fn JsParser::parse_postfix(self : JsParser) -> Expr raise JsParseError {
 
 ///|
 fn JsParser::parse_unary(self : JsParser) -> Expr raise JsParseError {
-  self.skip_comments()
+  self.reject_inline_comment()
   match self.peek().kind {
     Op("++") | Op("--") => {
       let op = match self.advance().kind {
@@ -1081,19 +1157,19 @@ fn JsParser::parse_import(self : JsParser) -> Stmt raise JsParseError {
   let mut default_name : String? = None
   let mut namespace_name : String? = None
   let named : Array[String] = []
-  self.skip_comments()
+  self.reject_inline_comment()
   match self.peek().kind {
     Ident(name) => {
       let _ = self.advance()
       default_name = Some(name)
-      self.skip_comments()
+      self.reject_inline_comment()
       if self.peek().kind == Comma {
         let _ = self.advance()
       }
     }
     _ => ()
   }
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.peek().kind == Op("*") {
     let _ = self.advance()
     let _ = self.expect_ident() // 'as'
@@ -1101,13 +1177,13 @@ fn JsParser::parse_import(self : JsParser) -> Stmt raise JsParseError {
   } else if self.peek().kind == LBrace {
     let _ = self.advance()
     while true {
-      self.skip_comments()
+      self.reject_inline_comment()
       if self.peek().kind == RBrace {
         let _ = self.advance()
         break
       }
       let first = self.expect_ident()
-      self.skip_comments()
+      self.reject_inline_comment()
       if self.peek().kind == Ident("as") {
         let _ = self.advance()
         let alias_name = self.expect_ident()
@@ -1115,7 +1191,7 @@ fn JsParser::parse_import(self : JsParser) -> Stmt raise JsParseError {
       } else {
         named.push(first)
       }
-      self.skip_comments()
+      self.reject_inline_comment()
       if self.peek().kind == Comma {
         let _ = self.advance()
       } else {
@@ -1124,11 +1200,11 @@ fn JsParser::parse_import(self : JsParser) -> Stmt raise JsParseError {
       }
     }
   }
-  self.skip_comments()
+  self.reject_inline_comment()
   if self.peek().kind == Ident("from") {
     let _ = self.advance()
   }
-  self.skip_comments()
+  self.reject_inline_comment()
   let src_tok = self.peek()
   let (source_raw, source_quote) = match src_tok.kind {
     Str(raw, q) => {
@@ -1153,7 +1229,7 @@ fn JsParser::parse_interface(self : JsParser) -> Stmt raise JsParseError {
   self.expect(LBrace, "'{'")
   let fields : Array[InterfaceField] = []
   while true {
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == RBrace {
       let _ = self.advance()
       break
@@ -1179,7 +1255,7 @@ fn JsParser::parse_interface(self : JsParser) -> Stmt raise JsParseError {
 fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
   let _ = self.advance() // 'class'
   let name = self.expect_ident()
-  self.skip_comments()
+  self.reject_inline_comment()
   let super_name = if self.peek().kind == Ident("extends") {
     let _ = self.advance()
     let sup_expr = self.parse_member_only()
@@ -1190,21 +1266,28 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
   self.expect(LBrace, "'{'")
   let members : Array[ClassMember] = []
   while true {
-    self.skip_comments()
-    if self.peek().kind == RBrace {
-      let _ = self.advance()
-      break
-    }
-    if self.peek().kind == Semi {
-      let _ = self.advance()
-      continue
-    }
-    if self.peek().kind == Eof {
-      raise JsParseError(
-        message="Unclosed class '{' block",
-        line=self.peek().line,
-        column=self.peek().col,
-      )
+    match self.peek().kind {
+      Comment(c) => {
+        let tok = self.advance()
+        self.ensure_standalone_block_comment(tok, c)
+        members.push(CommentMember(c))
+        continue
+      }
+      RBrace => {
+        let _ = self.advance()
+        break
+      }
+      Semi => {
+        let _ = self.advance()
+        continue
+      }
+      Eof =>
+        raise JsParseError(
+          message="Unclosed class '{' block",
+          line=self.peek().line,
+          column=self.peek().col,
+        )
+      _ => ()
     }
     let mut is_static = false
     let mut is_async = false
@@ -1215,7 +1298,7 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
       if nxt != LParen && nxt != Op("=") && nxt != Colon && nxt != Semi {
         let _ = self.advance()
         is_static = true
-        self.skip_comments()
+        self.reject_inline_comment()
       }
     }
     if self.peek().kind == Ident("async") && self.idx + 1 < self.tokens.length() {
@@ -1223,7 +1306,7 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
       if nxt != LParen && nxt != Op("=") && nxt != Colon && nxt != Semi {
         let _ = self.advance()
         is_async = true
-        self.skip_comments()
+        self.reject_inline_comment()
       }
     }
     match self.peek().kind {
@@ -1234,13 +1317,13 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
             Ident(k) => k
             _ => ""
           }
-          self.skip_comments()
+          self.reject_inline_comment()
         }
       }
       _ => ()
     }
     let mname = self.expect_ident()
-    self.skip_comments()
+    self.reject_inline_comment()
     if self.peek().kind == LParen {
       let params = self.parse_params()
       let return_type = if self.peek().kind == Colon {
@@ -1277,6 +1360,16 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
       self.eat_semi()
       members.push(Field(is_static~, name=mname, type_ann~, init~))
     }
+    let member_end_line = self.prev_token_end_line()
+    match self.peek().kind {
+      Comment(c) if c.line == member_end_line =>
+        raise JsParseError(
+          message="Unsupported trailing comment on class member line (fail-closed to preserve comments)",
+          line=self.peek().line,
+          column=self.peek().col,
+        )
+      _ => ()
+    }
   }
   ClassDecl(name~, super_name~, members~)
 }
@@ -1285,13 +1378,14 @@ fn JsParser::parse_class_decl(self : JsParser) -> Stmt raise JsParseError {
 fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
   match self.peek().kind {
     Comment(c) => {
-      let _ = self.advance()
+      let tok = self.advance()
+      self.ensure_standalone_block_comment(tok, c)
       CommentStmt(c)
     }
     Ident("import") => self.parse_import()
     Ident("export") => {
       let _ = self.advance()
-      self.skip_comments()
+      self.reject_inline_comment()
       if self.peek().kind == Ident("default") {
         let _ = self.advance()
         let expr = self.parse_expr()
@@ -1332,8 +1426,7 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
       self.eat_semi()
       VarDecl(kind~, name~, type_ann~, init~)
     }
-    Ident("async") if self.peek_non_comment().kind == Ident("async") &&
-      self.idx + 1 < self.tokens.length() &&
+    Ident("async") if self.idx + 1 < self.tokens.length() &&
       self.tokens[self.idx + 1].kind == Ident("function") => {
       let _ = self.advance()
       let _ = self.advance()
@@ -1367,10 +1460,9 @@ fn JsParser::parse_stmt(self : JsParser) -> Stmt raise JsParseError {
       let cond = self.parse_expr()
       self.expect(RParen, "')'")
       let (then_body, then_braced) = self.parse_body_or_single()
-      self.skip_comments()
       if self.peek().kind == Ident("else") {
         let _ = self.advance()
-        self.skip_comments()
+        self.reject_inline_comment()
         if self.peek().kind == Ident("if") {
           IfStmt(
             cond~,
@@ -1463,7 +1555,8 @@ pub fn parse_js(source : String) -> Program raise JsParseError {
       let _ = parser.advance()
       continue
     }
-    stmts.push(parser.parse_stmt())
+    let stmt = parser.parse_stmt()
+    parser.push_stmt_with_trailing(stmts, stmt)
   }
   { stmts, }
 }

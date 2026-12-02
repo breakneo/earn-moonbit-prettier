@@ -92,3 +92,65 @@ test "format_js handles classes, prefix/postfix ++/-- and destructuring" {
   assert_eq(formatted, expected)
   assert_eq(@js.format_js(formatted), formatted)
 }
+
+///|
+test "format_js preserves block, trailing, switch, class and post-if comments" {
+  let input =
+    #|// module header
+    #|function run(items) {
+    #|  // loop body
+    #|  for (const x of items) {
+    #|    switch (x) {
+    #|      case 1:
+    #|        // case note
+    #|        return 1; // trailing hit
+    #|      default:
+    #|        break;
+    #|    }
+    #|  }
+    #|  if (items.length > 0) {
+    #|    log(items[0]);
+    #|  }
+    #|  // post-if note
+    #|  return 0;
+    #|}
+    #|class Store {
+    #|  // counter field
+    #|  count = 0;
+    #|  // read counter
+    #|  value() {
+    #|    return this.count; // end
+    #|  }
+    #|}
+    #|
+  let formatted = @js.format_js(input)
+  assert_eq(formatted, input)
+}
+
+///|
+test "format_js fails closed on unmodeled inline comments instead of dropping them" {
+  let expr_inline = Ok(@js.format_js("const x = 1 + /* keep */ 2;")) catch {
+    e => Err(e)
+  }
+  assert_true(expr_inline is Err(_))
+
+  let same_line_block = Ok(@js.format_js("const x = a /* keep */ + b;")) catch {
+    e => Err(e)
+  }
+  assert_true(same_line_block is Err(_))
+
+  let obj_inline = Ok(@js.format_js("const o = { /* keep */ a: 1 };")) catch {
+    e => Err(e)
+  }
+  assert_true(obj_inline is Err(_))
+
+  let param_inline = Ok(@js.format_js("fn(1, /* keep */ 2);")) catch {
+    e => Err(e)
+  }
+  assert_true(param_inline is Err(_))
+
+  let type_inline = Ok(@js.format_js("const x: /* keep */ number = 1;")) catch {
+    e => Err(e)
+  }
+  assert_true(type_inline is Err(_))
+}
