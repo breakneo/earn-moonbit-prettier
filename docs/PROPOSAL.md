@@ -3,32 +3,73 @@
 ## 1. 项目名称
 `moon_prettier`（模块名：`breakneo/moon_prettier`）
 
-## 2. 项目简介
-一个使用纯 MoonBit（零 C FFI）编写的 Prettier 兼容多语言代码格式化引擎。内部基于 Wadler-Lindig 最优换行布局算法构建可复用的 `doc` 打印内核，支持 JSON / JSONC、CSS、JavaScript / TypeScript 与 Markdown 格式化，并同时输出 Native CLI、JS (ESM) 与超轻量 WASM-GC 产物（当前实测 `wasm-gc` 仅 71.9 KB，相比官方 Prettier 3.x 在 JS 目标下已实现 2.86×–9.08× 吞吐加速）。
+## 2. 项目简介与 Prettier 兼容契约（完整符合目标）
+使用纯 MoonBit（零 C FFI）编写的跨语言代码格式化引擎，基于可复用的 Wadler-Lindig `doc` 布局内核，面向**编辑器保存格式化**与 **CI 样式门禁**提供确定性排版与 **Fail-Closed（绝不静默丢注释/语义）**保证，编译产出 **WASM-GC（101.4 KB）**、**JS (ESM)** 与 **Native Async CLI**。
 
-## 3. 项目方向与通用性说明
-属于「开发者工具 / 工具库」方向的基础设施组件。目前 `mooncakes.io` 已有 `codemirror`、`tailwindcss` 及若干单格式解析器，但尚无对齐 Prettier 规则的跨语言前端代码格式化库。本项目的 `doc` 打印内核与语言格式化包均采用零外部依赖纯 MoonBit 设计，可供编辑器插件、CI 格式检查、边缘服务及 Web Playground 直接复用。
+- **固定对比基线**：锁定官方 **`prettier@3.10.1`** 与全部默认选项（`printWidth=80`、`tabWidth=2`、`semi=true`、`singleQuote=false`、`trailingComma="es5"`/JSONC `"none"`、`bracketSpacing=true`、LF 结尾）。
+- **目标语言、精确标准版本与十二月赛完整符合目标**（详见仓库 `docs/COMPATIBILITY_CONTRACT.md`）：
 
-## 4. 预期使用场景
-1. **浏览器 / Web IDE 离线格式化**：将 71.9 KB 的 `wasm-gc` 产物嵌入基于 `codemirror.mbt` 或浏览器的在线编辑环境，零后端延迟完成 JS/TS/CSS/JSON/Markdown 实时排版，避免引入数 MB 的 JS/Rust WASM 体积。
-2. **本地开发与 CI 风格门禁**：使用基于 MoonBit 1.0 `core/async` 编译的 Native 单文件 CLI（`--check` / `--write` / stdin），在项目提交钩子或 CI 流水线中高速完成格式一致性检查，无需安装 Node.js 运行时。
-3. **AI 代码生成后处理与规则校验**：在代码生成 Agent 或脚手架工具链中作为确定性格式化层，对模型生成的配置文件（JSON/JSONC）与前端代码（JS/TS/CSS）做语法诊断与统一风格归一化。
+| Parser | 语言与标准版本 | 十二月赛季完整符合目标与 Fail-Closed 门禁边界 |
+| :--- | :--- | :--- |
+| `json` | **JSON (RFC 8259)** | 100% 对齐 RFC 8259；严格拒绝注释/尾随逗号，输出经 `JSON.parse()` 语义等价校验 |
+| `jsonc` | **JSONC (VS Code / tsconfig)** | 保留文件头尾、成员前导、同行尾与换行悬空 `//` 注释；键值间内联注释（`{"a" /* c */: 1}`）显式拒绝（Exit 2） |
+| `css` | **CSS3 (Syntax L3 + Nesting)** | 规则/多选择器换行/嵌套/`@media`/`@import`/`!important`/`--Custom-Prop` + 顶层与块内注释；选择器/值内联注释显式拒绝 |
+| `html` | **WHATWG HTML5** | `<!doctype>`/Void 标签/多属性折行/`<!-- ... -->`/行内连续组 + 内嵌 `<script>`/`<style>` 联合排版；非标准模板拒绝 |
+| `js` / `ts` | **ECMAScript 2024 / TS 5.x** | `import`/`export`/复杂嵌套解构/控制流/`class`/`interface`/`type` + 顶层/块内/类内/同行尾注释（Phase 3 补 JSX/TSX 与 150+ 语料）；未建模表达式/对象/参数内联注释与 `@` 装饰器一律 Fail-Closed 拒绝 |
+| `markdown` | **CommonMark 0.31.2** | ATX 标题/混用列表自动拆分/围栏代码块/分隔线/引用块；Gfm 表格纳入 Phase 3 |
 
-## 5. 拟实现的核心功能
-- **核心排版内核 (`doc`)**：完整 Wadler-Lindig Doc IR（`Group` / `Indent` / `Dedent` / `Line` / `SoftLine` / `HardLine` / `LiteralLine` / `IfBreak` / `LineSuffix` / `Fill`），支持自底向上断行传播与迭代式栈测量，避免深层嵌套栈溢出。
-- **多语言前端与打印机**：
-  - 首期已完成 JSON / JSONC（保注释、保留原始字面量、单行/多行意图保留）、CSS3（多选择器、嵌套规则、`@media`/`@import`、`!important`、引号归一化）、JS / TS 核心语法（ES 模块、Pratt 表达式、箭头函数、Interface/Type、最小转义引号与 `semi`/`trailingComma` 选项）及 Markdown 块级格式化；
-  - 月度及季度迭代目标：扩展 JS/TS 完整语句（`class` / `try-catch` / `switch` / JSX / 复杂行内注释附着）、补充 HTML 格式化器、将 Prettier 官方快照测试集覆盖扩展至 200+ 用例并发布至 `mooncakes.io`。
-- **自动化差分验证与基准 (`harness`)**：以官方 `prettier@3.x` 为 Oracle 自动比对逐字符一致性、幂等性（`fmt(fmt(x)) == fmt(x)`）、三目标（`wasm-gc`/`js`/`native`）输出一致性与性能/体积基准。
+- **门禁安全不变量（已全量自动化测试验证）**：**72/72 (100.0%)** 逐字符对齐 `prettier@3.10.1`、**72/72** 幂等、**72/72** 三端（`wasm-gc`/`js`/`native`）零偏差、**72/72** 零注释丢失、**12/12** 超界/内联注释统一 Exit `2` Fail-Closed（`--write` 原文件零篡改）。
 
-## 6. 原创 / 移植 / 参考说明
-属于参考成熟规范的 MoonBit 原生重写项目：格式化排版行为对齐 Prettier 3.x，所有词法分析器、解析器、Wadler-Lindig 布局引擎、多语言打印机与 CLI/WASM 封装均为 MoonBit 从零编写。
+## 3. 含换行、注释与嵌套结构的实测对照案例（`prettier@3.10.1` 逐字符一致）
+**案例 1（JSONC 嵌套折行 + 尾随逗号 + 多处注释，`printWidth=42`）**：
+- 输入：`// profile\n{"compilerOptions":{"target":"ES2024","strict":true,},// target\n"items":["alpha","beta","gamma","delta"]}`
+- 输出：
+```jsonc
+// profile
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "strict": true
+  }, // target
+  "items": [
+    "alpha",
+    "beta",
+    "gamma",
+    "delta"
+  ]
+}
+```
+**案例 2（TypeScript 嵌套解构折行 + `try/for/if` + 块内与同行尾注释）**：
+- 输入：`export async function init(cfg:Config):Promise<number>{const {host,port=80,nested:{tls}}=cfg;// unpacked\ntry{for(const x of [1,2]){if(x===1){return port;}}}catch(err){return 0;}}`
+- 输出：
+```ts
+export async function init(cfg: Config): Promise<number> {
+  const {
+    host,
+    port = 80,
+    nested: { tls },
+  } = cfg; // unpacked
+  try {
+    for (const x of [1, 2]) {
+      if (x === 1) {
+        return port;
+      }
+    }
+  } catch (err) {
+    return 0;
+  }
+}
+```
+**案例 3（HTML5 嵌套结构 + 注释 + 多属性折行 + 内嵌 CSS 注释 & JS 格式化）**：
+- 输入：`<!-- box --><div><section class="hero-section extra-wide-class-one two three four five" id="hero" data-track="main"><p>Hello <b>MoonBit</b></p><input type="text" disabled /><br/></section><style>/* css */\n.box{color:red}</style><script>// js\nfunction boot(x){return x+1;}</script></div>`
+- 输出：`<!-- box -->` 独占行，`<div>` 内 `<section>` 多属性逐行折行，`<input ... /><br />` 行内合并，`/* css */` 与 `// js` 注释随内嵌规则缩进保留（完整对照见 `docs/COMPATIBILITY_CONTRACT.md`）。
+**案例 4（Fail-Closed 零丢注释门禁示例）**：
+- 输入：`const x = 1 + /* keep */ 2;` → 返回 `SyntaxError(1:15): Unsupported inline comment position (fail-closed to preserve comments)`（CLI Exit `2`，`--write` 不改动原文件）。
 
-## 7. 参考项目与开源合规
-- 参考项目：`prettier/prettier`
-- 来源链接：https://github.com/prettier/prettier
-- 参考项目许可证：MIT License
-- 本项目许可证：Apache-2.0 License
+## 4. 项目方向、预期使用场景与核心功能
+属于「开发者工具 / 基础设施库」，填补 `mooncakes.io` 无跨语言 Prettier 兼容格式化引擎的空白，具备三大高频场景：**① 浏览器/Web IDE 离线格式化**（已上线零 CDN 并排对比 Playground：101.4 KB WASM-GC 对比 2.06 MB Prettier Standalone）；**② 本地与 CI 零 Node 风格门禁**（Native CLI 支持 `--check` 三态退出码 `0/1/2` 与 `--write`）；**③ AI 代码生成后处理校验**（兼作语法与语义契约检查器）。核心包含 `doc` 最优换行引擎、6 大 Parser/Printer、Native Async CLI、WASM-GC/ESM 导出与 Prettier 差分/Fail-Closed 双门禁（实测 WASM-GC 比 `prettier@3.10.1` 快 **5.94×–15.71×**）。
 
-## 8. GitHub 仓库链接
-- 仓库地址：`https://github.com/breakneo/earn-moonbit-prettier`（已完成 13 个连续有效 commits，覆盖内核、四语言解析/打印、CLI/WASM 导出、差分测试捕错修复与可执行文档）
+## 5. 原创说明、开源合规与仓库验证链接
+属于参照成熟排版规范从零用 MoonBit 原生编写的重写项目；上游规范参考 [prettier/prettier](https://github.com/prettier/prettier)（MIT License），本项目采用 **Apache-2.0 License**。
+- **GitHub 仓库**：https://github.com/breakneo/earn-moonbit-prettier （持续有效 commits + 跨 OS CI 全绿 + Issues/PR 记录）
+- **在线对比 Playground**：https://breakneo.github.io/earn-moonbit-prettier/ （浏览器原生 WASM-GC vs 自托管 Prettier 3.10.1 实时并排验证）
