@@ -268,6 +268,57 @@
       .status-warn {
         color: var(--warn);
       }
+      footer.license-footer {
+        padding: 12px 18px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--panel);
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--muted);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      footer.license-footer a {
+        color: #c4baff;
+        text-decoration: none;
+        border-bottom: 1px dotted rgba(196, 186, 255, 0.45);
+      }
+      footer.license-footer a:hover {
+        color: var(--text);
+        border-bottom-color: var(--accent);
+      }
+      .license-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .license-links {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .license-details summary {
+        cursor: pointer;
+        color: var(--text);
+        font-weight: 500;
+        user-select: none;
+      }
+      .license-pre {
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-x: auto;
+      }
       @media (max-width: 960px) {
         main {
           grid-template-columns: 1fr;
@@ -360,6 +411,34 @@
         <div id="prettierOutput" class="code-view"></div>
       </section>
     </main>
+
+    <footer class="license-footer">
+      <div class="license-summary">
+        <div>
+          <strong>开源许可与第三方再分发声明：</strong>
+          <code>moon_prettier</code> 核心引擎及 WASM/JS 产物采用
+          <a href="./LICENSE" target="_blank" rel="noopener">Apache-2.0 License</a>；
+          本页实时并排对比所内嵌自托管的 <strong>Prettier 3.10.1</strong>（<code>standalone.mjs</code> 与 6 个语言插件，<code>Copyright © James Long and contributors</code>）依
+          <strong>MIT License</strong> 再分发。
+        </div>
+        <div class="license-links">
+          <a href="./LICENSE" target="_blank" rel="noopener">LICENSE (Apache-2.0)</a>
+          <a href="./vendor/prettier/LICENSE" target="_blank" rel="noopener">vendor/prettier/LICENSE (MIT)</a>
+          <a href="./vendor/prettier/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">vendor/prettier/THIRD-PARTY-NOTICES.md</a>
+          <a href="https://github.com/breakneo/earn-moonbit-prettier/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">THIRD_PARTY_LICENSES.md</a>
+        </div>
+      </div>
+      <details class="license-details">
+        <summary>查看 Prettier 3.10.1 完整 MIT 版权与授权正文（随所有再分发 .mjs 文件头部同步携带）</summary>
+        <pre class="license-pre">Copyright © James Long and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre>
+      </details>
+    </footer>
 
     <script type="module">
       import { PRESETS, mapPrettierParser } from "./presets.js";
