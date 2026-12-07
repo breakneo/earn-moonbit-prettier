@@ -111,5 +111,7 @@ echo 'const x={a:1,b:2};' | ./_build/native/release/build/cmd/main/main.exe --pa
 
 ## 开源协议与参考声明
 
-- 本项目基于 **Apache-2.0** 协议开源。
-- 格式化行为规范参考开源项目 [Prettier](https://github.com/prettier/prettier)（MIT License），所有词法、语法解析、Wadler-Lindig 布局算法与打印机均使用 MoonBit 原生从零编写。
+- **自有代码与发包范围（Apache-2.0）**：本项目 `moon_prettier` 核心库、CLI 与 WASM/JS 产物基于 [**Apache-2.0**](LICENSE) 协议开源；所有词法、语法解析、Wadler-Lindig 布局算法与打印机均使用 MoonBit 原生从零编写，不包含复制自 Prettier 源码的代码。
+- **差分测试与在线 Playground 再分发声明（MIT + Third-Party Notices）**：
+  - `harness/` 仅将 `prettier@3.10.1` 作为本地与 CI 对比测试的 `devDependency`（不随代码库或 `mooncakes.io` 包分发）；
+  - 在线对比 Playground（由 `playground/build_site.mjs` 与 `.github/workflows/pages.yml` 部署至 GitHub Pages）再分发锁定的 `prettier@3.10.1`（`standalone.mjs` 与 6 个语言插件）时，按上游 **MIT License** 要求原样携带并公开提供 [`vendor/prettier/LICENSE`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/LICENSE) 与 [`vendor/prettier/THIRD-PARTY-NOTICES.md`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/THIRD-PARTY-NOTICES.md)，在全部 7 个再分发 `.mjs` 文件头部内嵌完整 MIT 版权与授权正文，并在 Playground 页面页脚显式声明（完整许可边界与逐字原文见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)）。

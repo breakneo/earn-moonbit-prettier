@@ -70,6 +70,6 @@ export async function init(cfg: Config): Promise<number> {
 属于「开发者工具 / 基础设施库」，填补 `mooncakes.io` 无跨语言 Prettier 兼容格式化引擎的空白，具备三大高频场景：**① 浏览器/Web IDE 离线格式化**（已上线零 CDN 并排对比 Playground：101.4 KB WASM-GC 对比 2.06 MB Prettier Standalone）；**② 本地与 CI 零 Node 风格门禁**（Native CLI 支持 `--check` 三态退出码 `0/1/2` 与 `--write`）；**③ AI 代码生成后处理校验**（兼作语法与语义契约检查器）。核心包含 `doc` 最优换行引擎、6 大 Parser/Printer、Native Async CLI、WASM-GC/ESM 导出与 Prettier 差分/Fail-Closed 双门禁（实测 WASM-GC 比 `prettier@3.10.1` 快 **5.94×–15.71×**）。
 
 ## 5. 原创说明、开源合规与仓库验证链接
-属于参照成熟排版规范从零用 MoonBit 原生编写的重写项目；上游规范参考 [prettier/prettier](https://github.com/prettier/prettier)（MIT License），本项目采用 **Apache-2.0 License**。
+`moon_prettier` 核心库、CLI 与 WASM/JS 产物全部使用纯 MoonBit 原生从零编写（零复制源码），采用 **Apache-2.0 License**（`LICENSE`）。差分测试（`harness/`）仅将 `prettier@3.10.1` 作为本地/CI `devDependency`；在线对比 Playground 再分发 `prettier@3.10.1`（`standalone.mjs` + 6 个插件）已按上游 **MIT License** 严格落实保留义务：构建脚本自动原样分发 `vendor/prettier/LICENSE` 与 `vendor/prettier/THIRD-PARTY-NOTICES.md`、在全部 7 个 `.mjs` 头部注入完整 MIT 声明、在页面页脚永久披露及附正文，并纳入 `playground/verify_site.mjs` 与 CI 字节级核验门禁（详见 `THIRD_PARTY_LICENSES.md`）。
 - **GitHub 仓库**：https://github.com/breakneo/earn-moonbit-prettier （持续有效 commits + 跨 OS CI 全绿 + Issues/PR 记录）
-- **在线对比 Playground**：https://breakneo.github.io/earn-moonbit-prettier/ （浏览器原生 WASM-GC vs 自托管 Prettier 3.10.1 实时并排验证）
+- **在线对比 Playground**：https://breakneo.github.io/earn-moonbit-prettier/ （原生 WASM-GC vs 自托管 Prettier 3.10.1 + `vendor/prettier/LICENSE` 均 HTTP 200 可核验）
