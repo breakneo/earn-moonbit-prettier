@@ -1,22 +1,22 @@
 # `moon_prettier`
 
+[![Live Playground](https://img.shields.io/badge/Live_Playground-prettier.breakneo.cv-0f3d99?style=flat-square)](https://prettier.breakneo.cv)
 [![CI](https://github.com/breakneo/earn-moonbit-prettier/actions/workflows/stable_check.yml/badge.svg)](https://github.com/breakneo/earn-moonbit-prettier/actions/workflows/stable_check.yml)
-[![Playground](https://img.shields.io/badge/Playground-WASM--GC%20vs%20Prettier-7c6df2)](https://breakneo.github.io/earn-moonbit-prettier/)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
 
-纯 MoonBit 实现的 Prettier 兼容多语言代码格式化引擎（零 C FFI），内置 Wadler-Lindig 最优换行打印内核，支持 **JSON（RFC 8259）/ JSONC、CSS3、HTML5、JavaScript / TypeScript、Markdown（CommonMark）**，可同时编译至 **WASM-GC（101.4 KB）**、**JS (ESM)** 与 **Native Async CLI**。面向编辑器保存与 CI 门禁提供 **Fail-Closed 零静默丢注释契约**（完整规格见 [docs/COMPATIBILITY_CONTRACT.md](docs/COMPATIBILITY_CONTRACT.md)）。
+> **Live WASM-GC vs Prettier 3.10.1 Playground**: [https://prettier.breakneo.cv](https://prettier.breakneo.cv) · **Bundle Size**: `101.4 KB` WASM-GC vs `2.06 MB` Prettier (`~20×` smaller) · **Speed**: `5.94×–15.71×` faster in Node.js v24
 
-## 为什么做 `moon_prettier`
+A Prettier-compatible multi-language code formatter written from scratch in pure **MoonBit** (zero C FFI), built on a Wadler-Lindig optimal line-breaking engine supporting **JSON (RFC 8259) / JSONC, CSS3, HTML5, JavaScript / TypeScript, and Markdown (CommonMark)**. Compiles cleanly to **WASM-GC (`101.4 KB`)**, **JS (ESM)**, and **Native Async CLI** with a strict **Fail-Closed zero-silent-comment-loss contract** ([docs/COMPATIBILITY_CONTRACT.md](docs/COMPATIBILITY_CONTRACT.md)).
 
-- **填补 `mooncakes.io` 空白**：MoonBit 生态已有编辑器（`codemirror`）、CSS 工具（`tailwindcss`）与单格式打印库，但缺少一套对齐 Prettier 行为的跨语言前端代码格式化引擎。
-- **极小 WASM 体积与高吞吐**：基于 MoonBit 1.0 + JS String Builtins 编译的 `wasm-gc` 发布产物仅 **101.4 KB**（对比浏览器端 `prettier@3.10.1` Standalone + 6 语言插件 **2.06 MB**）；在 Node.js v24 同进程实测中，**WASM-GC 产物达到官方 Prettier 3.10.1 的 5.94×–15.71×**，JS 产物达到 **2.78×–8.44×** 加速（详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)）。
-- **契约完备与 Fail-Closed 双重门禁**：以 `prettier@3.10.1` 为 Oracle，**72/72（100%）逐字符一致**、**72/72 幂等**、**72/72 三端（`native`/`js`/`wasm-gc`）零偏差**、**72/72 零注释丢失**；任何未建模行内注释或超界语法在三端均通过 **12/12 Fail-Closed 门禁**显式拒识（CLI 返回 Exit `2` 绝不静默丢注释或篡改文件）。
+纯 MoonBit 实现的 Prettier 兼容多语言代码格式化引擎（零 C FFI），内置 Wadler-Lindig 最优换行打印内核，支持 **JSON / JSONC、CSS3、HTML5、JavaScript / TypeScript、Markdown**，可同时编译至 **WASM-GC（101.4 KB）**、**JS (ESM)** 与 **Native Async CLI**，面向编辑器保存与 CI 门禁提供 **Fail-Closed 零静默丢注释契约**。
 
-## 在线对比 Playground
+## Highlights & Verified Benchmarks
 
-- **线上地址**：[breakneo.github.io/earn-moonbit-prettier](https://breakneo.github.io/earn-moonbit-prettier/)（随 `main` 分支通过 `.github/workflows/pages.yml` 自动构建发布）。
-- **核心特性**：浏览器优先原生加载 **101.4 KB WASM-GC**（基于 JS String Builtins；不支持的浏览器自动降级至 JS ESM），与自托管、零外部 CDN 依赖的官方 Prettier 3.10.1 **三栏并排实时对比**，支持行级差异高亮与一键核验 7 语言预设。
-- **本地预览**：
+- **20× Smaller WASM-GC & Up to 15.7× Faster**: Compiled with MoonBit 1.0 + JS String Builtins, the `wasm-gc` artifact is **101.4 KB** (vs **2.06 MB** for `prettier@3.10.1` Standalone + 6 plugins). In Node.js v24 same-process benchmarks, **WASM-GC runs `5.94×–15.71×` faster** than official Prettier 3.10.1, and the JS (ESM) target runs **`2.78×–8.44×` faster** ([docs/VERIFICATION.md](docs/VERIFICATION.md)).
+- **100% Differential Conformance + Fail-Closed Safety**: Tested against `prettier@3.10.1` as oracle — **72/72 (100%) byte-identical**, **72/72 idempotent**, **72/72 zero drift across `native` / `js` / `wasm-gc`**, and **72/72 zero comment loss**. Any unmodeled inline comment or unsupported syntax is rejected explicitly across all 3 targets (**12/12 Fail-Closed gates**, CLI exit code `2` with zero file mutation under `--write`).
+- **Interactive Side-by-Side Playground**: Try **[https://prettier.breakneo.cv](https://prettier.breakneo.cv)** (mirror: [breakneo.github.io/earn-moonbit-prettier](https://breakneo.github.io/earn-moonbit-prettier/)) — loads the native 101.4 KB WASM-GC binary directly in your browser alongside self-hosted, zero-CDN Prettier 3.10.1 with line-level diff highlighting and 7 language presets.
+
+## Local Playground Preview
 
 ```bash
 moon build --release --target wasm-gc && moon build --release --target js
@@ -76,7 +76,7 @@ test "format JSON, CSS, HTML, TypeScript and Markdown" {
 | `breakneo/moon_prettier/js` | JS / TS 词法、Pratt 表达式、控制流（`for`/`switch`/`try`）、`class`、解构与更新运算符 |
 | `breakneo/moon_prettier/markdown` | CommonMark 块级解析与 Prettier 兼容 Markdown 打印 |
 | `breakneo/moon_prettier/cmd/main` | 基于 MoonBit 1.0 `core/async` 的 Native CLI（支持文件/stdin/`--check`/`--write`） |
-| `breakneo/moon_prettier/wasm` | `foreign_library` 导出层，编译为 `wasm-gc`（98.5 KB）与 `js` (ESM) |
+| `breakneo/moon_prettier/wasm` | `foreign_library` 导出层，编译为 `wasm-gc`（101.4 KB）与 `js` (ESM) |
 
 ## 构建、测试与差分验证
 
@@ -114,4 +114,4 @@ echo 'const x={a:1,b:2};' | ./_build/native/release/build/cmd/main/main.exe --pa
 - **自有代码与发包范围（Apache-2.0）**：本项目 `moon_prettier` 核心库、CLI 与 WASM/JS 产物基于 [**Apache-2.0**](LICENSE) 协议开源；所有词法、语法解析、Wadler-Lindig 布局算法与打印机均使用 MoonBit 原生从零编写，不包含复制自 Prettier 源码的代码。
 - **差分测试与在线 Playground 再分发声明（MIT + Third-Party Notices）**：
   - `harness/` 仅将 `prettier@3.10.1` 作为本地与 CI 对比测试的 `devDependency`（不随代码库或 `mooncakes.io` 包分发）；
-  - 在线对比 Playground（由 `playground/build_site.mjs` 与 `.github/workflows/pages.yml` 部署至 GitHub Pages）再分发锁定的 `prettier@3.10.1`（`standalone.mjs` 与 6 个语言插件）时，按上游 **MIT License** 要求原样携带并公开提供 [`vendor/prettier/LICENSE`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/LICENSE) 与 [`vendor/prettier/THIRD-PARTY-NOTICES.md`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/THIRD-PARTY-NOTICES.md)，在全部 7 个再分发 `.mjs` 文件头部内嵌完整 MIT 版权与授权正文，并在 Playground 页面页脚显式声明（完整许可边界与逐字原文见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)）。
+  - 在线对比 Playground（由 `playground/build_site.mjs` 构建部署至 [prettier.breakneo.cv](https://prettier.breakneo.cv) 与 GitHub Pages）再分发锁定的 `prettier@3.10.1`（`standalone.mjs` 与 6 个语言插件）时，按上游 **MIT License** 要求原样携带并公开提供 [`vendor/prettier/LICENSE`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/LICENSE) 与 [`vendor/prettier/THIRD-PARTY-NOTICES.md`](https://breakneo.github.io/earn-moonbit-prettier/vendor/prettier/THIRD-PARTY-NOTICES.md)，在全部 7 个再分发 `.mjs` 文件头部内嵌完整 MIT 版权与授权正文，并在 Playground 页面页脚显式声明（完整许可边界与逐字原文见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)）。
